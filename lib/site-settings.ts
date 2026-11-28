@@ -59,7 +59,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
 
   social_facebook: "https://web.facebook.com/profile.php?id=61592824675970",
   social_instagram: "https://www.instagram.com/cherithinformatics/",
-  social_tiktok: "https://www.tiktok.com/@cherith.informati",
+  social_tiktok: "https://www.tiktok.com/@cherith.informatics",
   social_linkedin: "https://www.linkedin.com/company/cherithgeomatics",
 
   experience_years: 19,
