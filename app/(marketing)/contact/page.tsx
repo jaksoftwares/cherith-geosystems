@@ -5,6 +5,7 @@ import { CTA } from "@/components/sections/cta";
 import { JsonLd } from "@/components/json-ld";
 import type { LocalBusiness, WithContext } from "schema-dts";
 import { getSiteSettings } from "@/lib/api/site-content";
+import { socialLinks } from "@/lib/site-settings";
 
 export const metadata: Metadata = {
   title: "Contact Land Surveyors in Nairobi, Kenya | Cherith GeoSystems",
@@ -21,6 +22,7 @@ export default async function ContactPage() {
     name: "Cherith GeoSystems",
     image: `${baseUrl}/icon.png`,
     telephone: settings.office_phone,
+    sameAs: socialLinks(settings).map((s) => s.url),
     email: settings.office_email,
     url: baseUrl,
     address: {

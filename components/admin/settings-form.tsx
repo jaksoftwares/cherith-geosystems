@@ -16,6 +16,13 @@ const STAT_FIELDS: { name: keyof SiteSettings; label: string; hint: string }[] =
   { name: "projects_completed", label: "Projects completed", hint: "Shown with a plus, e.g. 400+." },
 ];
 
+const SOCIAL_FIELDS: { name: keyof SiteSettings; label: string; placeholder: string }[] = [
+  { name: "social_facebook", label: "Facebook", placeholder: "https://www.facebook.com/…" },
+  { name: "social_instagram", label: "Instagram", placeholder: "https://www.instagram.com/…" },
+  { name: "social_tiktok", label: "TikTok", placeholder: "https://www.tiktok.com/@…" },
+  { name: "social_linkedin", label: "LinkedIn", placeholder: "https://www.linkedin.com/company/…" },
+];
+
 export function SettingsForm({ initial, lastSaved }: { initial: SiteSettings; lastSaved: string | null }) {
   const router = useRouter();
   const toast = useToast();
@@ -89,6 +96,16 @@ export function SettingsForm({ initial, lastSaved }: { initial: SiteSettings; la
               </Field>
             </div>
           </Card>
+
+          <Card title="Social profiles" description="Shown in the footer and on the Contact page. Leave a field empty to hide that network.">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {SOCIAL_FIELDS.map((f) => (
+              <Field key={f.name} label={f.label} htmlFor={f.name} error={errors[f.name]?.message}>
+                <Input id={f.name} type="url" placeholder={f.placeholder} {...register(f.name)} />
+              </Field>
+            ))}
+          </div>
+        </Card>
         </div>
 
         <Card title="Headline numbers" description="The three stats in the home page hero.">

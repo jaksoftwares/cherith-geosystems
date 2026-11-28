@@ -5,13 +5,14 @@
  * unsaved-changes guard, sticky save bar, image upload field, markdown editor.
  */
 import { useEffect, useRef, useState } from "react";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { formatDistanceToNow } from "date-fns";
-import { ImagePlus, Loader2, Trash2 } from "lucide-react";
+import { ImagePlus, Images, Loader2, Trash2 } from "lucide-react";
 import type { FieldValues, Path, UseFormSetError } from "react-hook-form";
 import { uploadImage, type UploadedImage } from "@/lib/admin/upload";
-import type { UploadFolder } from "@/lib/admin/upload-config";
+import { ACCEPT_IMAGES, type UploadFolder } from "@/lib/admin/upload-config";
+import { MediaBrowser } from "@/components/admin/media-browser";
+import { ArticleEditor } from "@/components/admin/article-editor";
 import { Button, buttonClass } from "@/components/admin/ui";
 import { useToast } from "@/components/admin/toast";
 import { cn } from "@/lib/cn";
@@ -116,7 +117,10 @@ export function FormFooter({
 
 /* ───────────────────────────── Image field ───────────────────────────── */
 
-/** Uploads on selection and reports the hosted URL. Preview uses a plain <img> so any stored URL works. */
+/**
+ * Single image picker: click or drag a file to upload, or choose one already
+ * in the media library. Preview uses a plain <img> so any stored URL works.
+ */
 export function ImageField({
   value,
   onChange,
@@ -136,6 +140,8 @@ export function ImageField({
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const toast = useToast();
 
   async function handleFile(file: File | undefined) {
@@ -154,10 +160,20 @@ export function ImageField({
   return (
     <div className={cn("space-y-2", className)}>
       <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          handleFile(e.dataTransfer.files?.[0]);
+        }}
         className={cn(
           "relative overflow-hidden rounded-control border bg-gray-50",
           aspect,
-          invalid ? "border-brand-red" : "border-gray-200",
+          invalid ? "border-brand-red" : dragging ? "border-brand-blue ring-2 ring-brand-blue/20" : "border-gray-200",
           !value && "border-dashed"
         )}
       >
@@ -168,48 +184,66 @@ export function ImageField({
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
-            className="flex h-full w-full flex-col items-center justify-center gap-1 text-caption text-gray-500 hover:bg-gray-100"
+            className="flex h-full w-full flex-col items-center justify-center gap-1 px-2 text-center text-caption text-gray-500 hover:bg-gray-100"
           >
             <ImagePlus className="h-5 w-5 text-gray-400" />
-            Upload image
+            Click or drop an image
           </button>
         )}
-        {uploading && (
-          <div className="absolute inset-0 flex items-center justify-center bg-white/70">
-            <Loader2 className="h-5 w-5 animate-spin text-brand-blue" />
+        {(uploading || dragging) && (
+          <div className="absolute inset-0 flex items-center justify-center bg-white/70 text-caption font-medium text-brand-blue">
+            {uploading ? <Loader2 className="h-5 w-5 animate-spin" /> : "Drop to upload"}
           </div>
         )}
       </div>
-      {value && (
-        <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
+        {value && (
           <Button variant="secondary" size="sm" onClick={() => inputRef.current?.click()} disabled={uploading}>
             <ImagePlus /> Replace
           </Button>
-          {allowRemove && (
-            <Button variant="ghost" size="sm" onClick={() => onChange(null)} disabled={uploading}>
-              <Trash2 /> Remove
-            </Button>
-          )}
+        )}
+        <Button variant={value ? "ghost" : "secondary"} size="sm" onClick={() => setLibraryOpen(true)} disabled={uploading}>
+          <Images /> {value ? "Library" : "Choose from library"}
+        </Button>
+        {value && allowRemove && (
+          <Button variant="ghost" size="sm" onClick={() => onChange(null)} disabled={uploading}>
+            <Trash2 /> Remove
+          </Button>
+        )}
+      </div>
+      <input ref={inputRef} type="file" accept={ACCEPT_IMAGES} className="hidden" onChange={(e) => handleFile(e.target.files?.[0])} />
+
+      {libraryOpen && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Choose an image">
+          <div className="absolute inset-0 bg-gray-900/40" onClick={() => setLibraryOpen(false)} />
+          <div className="relative flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-card bg-white shadow-xl">
+            <header className="flex items-center justify-between border-b border-gray-200 px-5 py-3">
+              <h2 className="text-section-title text-gray-900">Choose an image</h2>
+              <Button variant="ghost" size="sm" onClick={() => setLibraryOpen(false)}>
+                Close
+              </Button>
+            </header>
+            <div className="overflow-y-auto p-5">
+              <MediaBrowser
+                mode="pick"
+                allow={["image"]}
+                folder={folder}
+                onPick={(item) => {
+                  onChange({ url: item.url, public_id: item.public_id });
+                  setLibraryOpen(false);
+                }}
+              />
+            </div>
+          </div>
         </div>
       )}
-      <input
-        ref={inputRef}
-        type="file"
-        accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
-        className="hidden"
-        onChange={(e) => handleFile(e.target.files?.[0])}
-      />
     </div>
   );
 }
 
 /* ──────────────────────────── Markdown field ──────────────────────────── */
 
-const MDEditor = dynamic(() => import("@uiw/react-md-editor").then((mod) => mod.default), {
-  ssr: false,
-  loading: () => <div className="flex h-[400px] items-center justify-center rounded-control bg-gray-50 text-caption text-gray-500">Loading editor…</div>,
-});
-
+/** Long-form content field for services and projects; same editor as the blog. */
 export function MarkdownField({
   value,
   onChange,
@@ -222,54 +256,8 @@ export function MarkdownField({
   onChange: (value: string) => void;
   height?: number;
   placeholder?: string;
-  /** When set, shows an "Insert image" button that uploads and appends the image. */
   imageFolder?: UploadFolder;
   invalid?: boolean;
 }) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);
-  const toast = useToast();
-
-  async function insertImage(file: File | undefined) {
-    if (!file || !imageFolder) return;
-    setUploading(true);
-    try {
-      const { url } = await uploadImage(file, imageFolder);
-      onChange(`${value.trimEnd()}\n\n![](${url})\n`);
-    } catch (err) {
-      toast("error", err instanceof Error ? err.message : "Upload failed.");
-    } finally {
-      setUploading(false);
-      if (inputRef.current) inputRef.current.value = "";
-    }
-  }
-
-  return (
-    <div className="space-y-2" data-color-mode="light">
-      {imageFolder && (
-        <div className="flex justify-end">
-          <Button variant="secondary" size="sm" onClick={() => inputRef.current?.click()} disabled={uploading}>
-            {uploading ? <Loader2 className="animate-spin" /> : <ImagePlus />}
-            {uploading ? "Uploading…" : "Insert image"}
-          </Button>
-          <input
-            ref={inputRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
-            className="hidden"
-            onChange={(e) => insertImage(e.target.files?.[0])}
-          />
-        </div>
-      )}
-      <div className={cn("overflow-hidden rounded-control border", invalid ? "border-brand-red" : "border-gray-300")}>
-        <MDEditor
-          value={value}
-          onChange={(val) => onChange(val ?? "")}
-          height={height}
-          preview="edit"
-          textareaProps={{ placeholder }}
-        />
-      </div>
-    </div>
-  );
+  return <ArticleEditor value={value} onChange={onChange} height={height} placeholder={placeholder} folder={imageFolder ?? "misc"} invalid={invalid} />;
 }

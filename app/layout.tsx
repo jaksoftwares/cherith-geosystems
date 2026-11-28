@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono, Montserrat, Outfit } from "next/font/google";
 import "./globals.css";
 import { JsonLd } from "@/components/json-ld";
+import { getSiteSettings } from "@/lib/api/site-content";
+import { socialLinks, type SiteSettings } from "@/lib/site-settings";
 import type { Organization, WithContext } from "schema-dts";
 
 
@@ -73,30 +75,33 @@ export const metadata: Metadata = {
   },
 };
 
-const orgSchema: WithContext<Organization> = {
-  "@context": "https://schema.org",
-  "@type": "Organization",
-  name: "Cherith GeoSystems",
-  alternateName: "Cherith Informatics & Mapping Ltd",
-  url: baseUrl,
-  logo: `${baseUrl}/icon.png`,
-  contactPoint: {
-    "@type": "ContactPoint",
-    telephone: "+254 790 034 580",
-    contactType: "customer service",
-    email: "info@cherith.co.ke",
-    areaServed: "KE",
-    availableLanguage: "en",
-  },
-  address: {
-    "@type": "PostalAddress",
-    streetAddress: "Olympic House, 1st Floor, Room 104",
-    addressLocality: "Nairobi",
-    addressCountry: "KE",
-  },
-};
+function organizationSchema(settings: SiteSettings): WithContext<Organization> {
+  return {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: settings.company_name,
+    alternateName: settings.company_full_name,
+    url: baseUrl,
+    logo: `${baseUrl}/icon.png`,
+    sameAs: socialLinks(settings).map((s) => s.url),
+    contactPoint: {
+      "@type": "ContactPoint",
+      telephone: settings.office_phone,
+      contactType: "customer service",
+      email: settings.office_email,
+      areaServed: "KE",
+      availableLanguage: "en",
+    },
+    address: {
+      "@type": "PostalAddress",
+      streetAddress: settings.address_line,
+      addressLocality: "Nairobi",
+      addressCountry: "KE",
+    },
+  };
+}
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
@@ -107,7 +112,7 @@ export default function RootLayout({
       className={`${montserrat.variable} ${outfit.variable} ${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col font-sans">
-        <JsonLd schema={orgSchema} />
+        <JsonLd schema={organizationSchema(await getSiteSettings())} />
         {children}
       </body>
     </html>

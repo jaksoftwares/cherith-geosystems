@@ -1,14 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { formatDistanceToNow } from "date-fns";
+import { CheckCircle2, Circle, History } from "lucide-react";
 import { saveBlogPost } from "@/app/admin/blog/actions";
 import { getPostStatus, type PostStatus } from "@/app/admin/blog/status";
 import { BLOG_CATEGORIES, blogSchema, slugify, type BlogInput, type BlogValues } from "@/lib/admin/schemas";
-import { Card, ErrorNotice, Field, Input, Select, Textarea } from "@/components/admin/ui";
-import { FormFooter, ImageField, MarkdownField, applyFieldErrors, useUnsavedChanges } from "@/components/admin/form-kit";
+import { Button, Card, ErrorNotice, Field, Input, Select, Textarea } from "@/components/admin/ui";
+import { FormFooter, ImageField, applyFieldErrors, useUnsavedChanges } from "@/components/admin/form-kit";
+import { ArticleEditor, countWords } from "@/components/admin/article-editor";
 import { useToast } from "@/components/admin/toast";
 import { cn } from "@/lib/cn";
 
@@ -46,15 +49,30 @@ const STATUS_OPTIONS: { value: PostStatus; label: string; hint: string }[] = [
   { value: "scheduled", label: "Scheduled", hint: "Goes live automatically at the time you pick." },
 ];
 
-export function BlogForm({ post }: { post?: BlogPostRow }) {
+/** "12 / 60" with a colour once past the recommended length. */
+function CharCount({ value, recommended, max }: { value: string; recommended: number; max: number }) {
+  const n = value.length;
+  return (
+    <span className={cn("flex-shrink-0 tabular-nums", n > max ? "text-brand-red" : n > recommended ? "text-amber-700" : "text-gray-400")}>
+      {n} / {recommended}
+    </span>
+  );
+}
+
+type DraftBackup = { values: BlogInput; savedAt: string };
+
+export function BlogForm({ post, aside }: { post?: BlogPostRow; aside?: React.ReactNode }) {
   const router = useRouter();
   const toast = useToast();
+  const draftKey = `cherith-blog-draft:${post?.id ?? "new"}`;
   const [savedAt, setSavedAt] = useState<string | null>(post?.updated_at ?? null);
   const [formError, setFormError] = useState<string | null>(null);
   const [slugEdited, setSlugEdited] = useState(Boolean(post));
+  const [backup, setBackup] = useState<DraftBackup | null>(null);
   const [liveStatus, setLiveStatus] = useState<PostStatus>(
     post ? getPostStatus({ published: post.published ?? false, published_at: post.published_at }) : "draft"
   );
+  const formRef = useRef<HTMLFormElement>(null);
 
   const {
     register,
@@ -63,6 +81,7 @@ export function BlogForm({ post }: { post?: BlogPostRow }) {
     setValue,
     setError,
     reset,
+    getValues,
     formState: { errors, isDirty, isSubmitting },
   } = useForm<BlogInput, unknown, BlogValues>({
     resolver: zodResolver(blogSchema),
@@ -73,7 +92,7 @@ export function BlogForm({ post }: { post?: BlogPostRow }) {
       excerpt: post?.excerpt ?? "",
       cover_image_url: post?.cover_image_url ?? "",
       category: post?.category ?? BLOG_CATEGORIES[0].value,
-      author: post?.author ?? "Cherith Team",
+      author: post?.author ?? "Cherith GeoSystems",
       tags: post?.tags?.join(", ") ?? "",
       featured: post?.featured ?? false,
       seo_title: post?.seo_title ?? "",
@@ -85,10 +104,78 @@ export function BlogForm({ post }: { post?: BlogPostRow }) {
 
   useUnsavedChanges(isDirty && !isSubmitting);
 
-  const [title, slug, status, seoTitle, metaDescription, excerpt] = useWatch({
-    control,
-    name: ["title", "slug", "status", "seo_title", "meta_description", "excerpt"],
-  });
+  const values = useWatch({ control }) as BlogInput;
+  const title = values.title ?? "";
+  const slug = values.slug ?? "";
+  const status = values.status;
+  const seoTitle = values.seo_title ?? "";
+  const metaDescription = values.meta_description ?? "";
+  const excerpt = values.excerpt ?? "";
+  const content = values.content ?? "";
+  const coverImage = values.cover_image_url ?? "";
+
+  /* ── Offer a backup saved in this browser, if newer than the saved post ── */
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(draftKey);
+      if (!raw) return;
+      const stored = JSON.parse(raw) as DraftBackup;
+      const newerThanServer = !post?.updated_at || new Date(stored.savedAt) > new Date(post.updated_at);
+      const differs = JSON.stringify(stored.values) !== JSON.stringify(getValues());
+      // Depends on browser storage, so it can only run after mount.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (newerThanServer && differs) setBackup(stored);
+      else localStorage.removeItem(draftKey);
+    } catch {
+      /* storage unavailable */
+    }
+    // Run once on open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /* ── Autosave a backup while editing ── */
+  useEffect(() => {
+    if (!isDirty) return;
+    const t = setTimeout(() => {
+      try {
+        localStorage.setItem(draftKey, JSON.stringify({ values: getValues(), savedAt: new Date().toISOString() }));
+      } catch {
+        /* storage full or blocked */
+      }
+    }, 800);
+    return () => clearTimeout(t);
+  }, [values, isDirty, draftKey, getValues]);
+
+  /* ── Ctrl/Cmd + S saves ── */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        formRef.current?.requestSubmit();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  /* ── Before you publish ── */
+  const words = countWords(content);
+  const imagesWithoutAlt = (content.match(/!\[\s*\]\((?!\s*\))/g) ?? []).length;
+  const checklist = [
+    { label: "A clear title (at least 20 characters)", done: title.trim().length >= 20, important: true },
+    { label: "A cover image", done: Boolean(coverImage), important: true },
+    { label: "At least 300 words", done: words >= 300, important: true },
+    { label: "Section headings (##) to break up the text", done: /^##\s/m.test(content), important: false },
+    {
+      label: "Every image has a description",
+      done: imagesWithoutAlt === 0,
+      important: false,
+      hint: imagesWithoutAlt ? `${imagesWithoutAlt} image${imagesWithoutAlt > 1 ? "s" : ""} missing one: type it between the [ ]` : undefined,
+    },
+    { label: "A summary for the blog list", done: excerpt.trim().length >= 50, important: false },
+    { label: "A search description (120–170 characters)", done: metaDescription.length >= 120 && metaDescription.length <= 170, important: false },
+    { label: "A link to a service or the contact page", done: /\]\(\/(services|contact)/.test(content), important: false },
+  ];
 
   const submitLabel =
     status === "scheduled"
@@ -101,16 +188,18 @@ export function BlogForm({ post }: { post?: BlogPostRow }) {
           ? "Save draft"
           : "Unpublish and save";
 
-  const onSubmit = async (values: BlogValues) => {
-    if (liveStatus === "published" && values.status === "draft") {
+  const onSubmit = async (v: BlogValues) => {
+    if (liveStatus === "published" && v.status === "draft") {
       if (!window.confirm("This takes the post off the website. Continue?")) return;
+    }
+    if (v.status !== "draft" && liveStatus === "draft" && checklist.some((c) => !c.done && c.important)) {
+      if (!window.confirm("Some important items in “Before you publish” aren't done yet. Continue anyway?")) return;
     }
     setFormError(null);
 
-    // datetime-local has no timezone: convert with the editor's local time.
     const payload: BlogValues = {
-      ...values,
-      scheduled_for: values.status === "scheduled" ? new Date(values.scheduled_for).toISOString() : "",
+      ...v,
+      scheduled_for: v.status === "scheduled" ? new Date(v.scheduled_for).toISOString() : "",
     };
 
     const result = await saveBlogPost(post?.id ?? null, payload);
@@ -120,22 +209,60 @@ export function BlogForm({ post }: { post?: BlogPostRow }) {
       return;
     }
 
-    reset(values);
-    setLiveStatus(values.status);
+    try {
+      localStorage.removeItem(draftKey);
+    } catch {
+      /* ignore */
+    }
+    setBackup(null);
+    reset(v);
+    setLiveStatus(v.status);
     setSavedAt(result.data.savedAt);
-    toast(
-      "success",
-      values.status === "published" ? "Post is live." : values.status === "scheduled" ? "Post scheduled." : "Draft saved."
-    );
+    toast("success", v.status === "published" ? "Post is live." : v.status === "scheduled" ? "Post scheduled." : "Draft saved.");
     if (!post) router.replace(`/admin/blog/${result.data.id}/edit`);
     router.refresh();
   };
 
-  const previewTitle = seoTitle || title || "Post title";
+  const previewTitle = seoTitle || (title ? `${title} | Cherith GeoSystems` : "Post title");
   const previewDescription = metaDescription || excerpt || "A summary is generated from the article when you leave this blank.";
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} noValidate>
+    <form ref={formRef} onSubmit={handleSubmit(onSubmit)} noValidate>
+      {backup && (
+        <div className="mb-6 flex flex-col gap-3 rounded-control border border-amber-200 bg-amber-50 px-4 py-3 text-body text-amber-900 sm:flex-row sm:items-center sm:justify-between">
+          <p className="flex items-center gap-2">
+            <History className="h-4 w-4 flex-shrink-0" />
+            You have unsaved changes from {formatDistanceToNow(new Date(backup.savedAt), { addSuffix: true })} on this device.
+          </p>
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              onClick={() => {
+                reset(backup.values, { keepDefaultValues: true });
+                setBackup(null);
+                toast("success", "Restored your unsaved changes. Save to keep them.");
+              }}
+            >
+              Restore
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                try {
+                  localStorage.removeItem(draftKey);
+                } catch {
+                  /* ignore */
+                }
+                setBackup(null);
+              }}
+            >
+              Discard
+            </Button>
+          </div>
+        </div>
+      )}
+
       {formError && (
         <div className="mb-6">
           <ErrorNotice title="Couldn't save the post">{formError}</ErrorNotice>
@@ -146,11 +273,12 @@ export function BlogForm({ post }: { post?: BlogPostRow }) {
         <div className="space-y-6 lg:col-span-2">
           <Card title="Article">
             <div className="space-y-4">
-              <Field label="Title" htmlFor="title" required error={errors.title?.message}>
+              <Field label="Title" htmlFor="title" required error={errors.title?.message} hint="Say what the reader will learn. “How to…” and questions work well.">
                 <Input
                   id="title"
-                  placeholder="e.g. Why land surveys matter before you buy"
+                  placeholder="e.g. How to verify land boundaries in Kenya before you buy"
                   aria-invalid={!!errors.title}
+                  className="h-11 text-base"
                   {...register("title", {
                     onChange: (e) => {
                       if (!slugEdited) setValue("slug", slugify(e.target.value), { shouldDirty: true });
@@ -158,20 +286,30 @@ export function BlogForm({ post }: { post?: BlogPostRow }) {
                   })}
                 />
               </Field>
-              <Field label="URL slug" htmlFor="slug" required error={errors.slug?.message} hint={`/blogs/${slug || "your-slug"}`}>
+              <Field
+                label="Web address"
+                htmlFor="slug"
+                required
+                error={errors.slug?.message}
+                hint={
+                  <>
+                    cherith.co.ke/blogs/<span className="font-medium text-gray-700">{slug || "your-post"}</span>
+                    {post && liveStatus === "published" && " · Changing this breaks links people have already shared."}
+                  </>
+                }
+              >
                 <Input id="slug" aria-invalid={!!errors.slug} {...register("slug", { onChange: () => setSlugEdited(true) })} />
               </Field>
               <Controller
                 control={control}
                 name="content"
                 render={({ field, fieldState }) => (
-                  <Field label="Content" required error={fieldState.error?.message} hint="Reading time is worked out when you save.">
-                    <MarkdownField
+                  <Field label="Content" required error={fieldState.error?.message}>
+                    <ArticleEditor
                       value={field.value}
                       onChange={field.onChange}
-                      imageFolder="blog"
-                      height={520}
-                      placeholder="Start writing… Use the toolbar for headings, lists and links."
+                      folder="blog"
+                      placeholder="Start writing… Use ## for section headings. Drag images in, or use “Add image, video or file”."
                       invalid={!!fieldState.error}
                     />
                   </Field>
@@ -182,22 +320,50 @@ export function BlogForm({ post }: { post?: BlogPostRow }) {
 
           <Card title="Search and sharing" description="Optional. Anything left blank is filled in from the article.">
             <div className="space-y-4">
-              <div className="rounded-control border border-gray-200 bg-white p-4">
-                <p className="truncate text-caption text-gray-500">cherith.co.ke › blogs › {slug || "your-slug"}</p>
+              <div className="rounded-control border border-gray-200 bg-white p-4" aria-label="Google result preview">
+                <p className="truncate text-caption text-gray-500">cherith.co.ke › blogs › {slug || "your-post"}</p>
                 <p className="mt-0.5 line-clamp-1 text-lg text-[#1a0dab]">{previewTitle}</p>
                 <p className="mt-0.5 line-clamp-2 text-body text-gray-600">{previewDescription}</p>
               </div>
-              <Field label="Summary" htmlFor="excerpt" error={errors.excerpt?.message} hint="Shown on the blog list and cards.">
+              <Field
+                label="Summary"
+                htmlFor="excerpt"
+                error={errors.excerpt?.message}
+                hint={
+                  <span className="flex justify-between gap-2">
+                    <span>Shown on the blog list, the home page and when shared.</span>
+                    <CharCount value={excerpt} recommended={200} max={300} />
+                  </span>
+                }
+              >
                 <Textarea id="excerpt" rows={2} {...register("excerpt")} />
               </Field>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Field label="Search title" htmlFor="seo_title" error={errors.seo_title?.message} hint="Defaults to the post title.">
-                  <Input id="seo_title" {...register("seo_title")} />
-                </Field>
-                <Field label="Search description" htmlFor="meta_description" error={errors.meta_description?.message} hint="About 150–160 characters.">
-                  <Input id="meta_description" {...register("meta_description")} />
-                </Field>
-              </div>
+              <Field
+                label="Search title"
+                htmlFor="seo_title"
+                error={errors.seo_title?.message}
+                hint={
+                  <span className="flex justify-between gap-2">
+                    <span>Defaults to “Post title | Cherith GeoSystems”. Google shows about 60 characters.</span>
+                    <CharCount value={seoTitle} recommended={60} max={80} />
+                  </span>
+                }
+              >
+                <Input id="seo_title" {...register("seo_title")} />
+              </Field>
+              <Field
+                label="Search description"
+                htmlFor="meta_description"
+                error={errors.meta_description?.message}
+                hint={
+                  <span className="flex justify-between gap-2">
+                    <span>One or two sentences that make someone want to click.</span>
+                    <CharCount value={metaDescription} recommended={160} max={170} />
+                  </span>
+                }
+              >
+                <Textarea id="meta_description" rows={2} {...register("meta_description")} />
+              </Field>
             </div>
           </Card>
         </div>
@@ -236,7 +402,25 @@ export function BlogForm({ post }: { post?: BlogPostRow }) {
             </label>
           </Card>
 
-          <Card title="Cover image">
+          <Card title="Before you publish">
+            <ul className="space-y-2">
+              {checklist.map((item) => (
+                <li key={item.label} className="flex items-start gap-2 text-body">
+                  {item.done ? (
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0 text-emerald-600" aria-label="Done" />
+                  ) : (
+                    <Circle className={cn("mt-0.5 h-4 w-4 flex-shrink-0", item.important ? "text-amber-500" : "text-gray-300")} aria-label="Not done" />
+                  )}
+                  <span className={item.done ? "text-gray-500" : "text-gray-800"}>
+                    {item.label}
+                    {!item.done && item.hint && <span className="block text-caption text-amber-700">{item.hint}</span>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+
+          <Card title="Cover image" description="Shown at the top of the post and when it's shared. Landscape, at least 1600 px wide.">
             <Controller
               control={control}
               name="cover_image_url"
@@ -263,15 +447,18 @@ export function BlogForm({ post }: { post?: BlogPostRow }) {
               <Field label="Author" htmlFor="author" required error={errors.author?.message}>
                 <Input id="author" {...register("author")} />
               </Field>
-              <Field label="Tags" htmlFor="tags" hint="Separate with commas, e.g. survey, gis, drone">
+              <Field label="Tags" htmlFor="tags" hint="Separate with commas, e.g. land buying, title deed">
                 <Input id="tags" {...register("tags")} />
               </Field>
             </div>
           </Card>
+
+          {aside}
         </div>
       </div>
 
       <FormFooter isSubmitting={isSubmitting} isDirty={isDirty} savedAt={savedAt} submitLabel={submitLabel} cancelHref="/admin/blog" />
+      <p className="mt-2 text-right text-caption text-gray-400">Tip: press Ctrl+S (⌘S on Mac) to save.</p>
     </form>
   );
 }

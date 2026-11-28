@@ -10,9 +10,11 @@ import {
 type FormType = "inquiry" | "survey" | "quote" | "consultation";
 
 import { submitLead } from "@/app/(marketing)/actions/leads";
-import type { SiteSettings } from "@/lib/site-settings";
+import { socialLinks, telHref, DEFAULT_SITE_SETTINGS, type SiteSettings } from "@/lib/site-settings";
+import { SocialIcon } from "@/components/social-icons";
 
-type ContactDetails = Pick<SiteSettings, "address_line" | "address_area" | "office_phone" | "office_email" | "office_hours">;
+type ContactDetails = Pick<SiteSettings, "address_line" | "address_area" | "office_phone" | "office_email" | "office_hours"> &
+  Partial<SiteSettings>;
 
 export function ContactSection({ contact }: { contact: ContactDetails }) {
   const [formType, setFormType] = useState<FormType>("inquiry");
@@ -46,12 +48,14 @@ export function ContactSection({ contact }: { contact: ContactDetails }) {
       icon: Phone,
       label: "Direct Line",
       value: contact.office_phone,
+      href: telHref(contact.office_phone),
       desc: contact.office_hours,
     },
     {
       icon: Mail,
       label: "Email Support",
       value: contact.office_email,
+      href: `mailto:${contact.office_email}`,
       desc: "Contact us anytime",
     },
     {
@@ -108,14 +112,36 @@ export function ContactSection({ contact }: { contact: ContactDetails }) {
                   <h3 className="font-bold text-gray-900 mb-1.5 font-cherith text-base">
                     {method.label}
                   </h3>
-                  <p className="text-brand-blue font-bold mb-0.5 text-xs">
-                    {method.value}
-                  </p>
+                  {"href" in method && method.href ? (
+                    <a href={method.href} className="text-brand-blue font-bold mb-0.5 text-xs hover:text-brand-red break-all">
+                      {method.value}
+                    </a>
+                  ) : (
+                    <p className="text-brand-blue font-bold mb-0.5 text-xs">{method.value}</p>
+                  )}
                   <p className="text-[10px] text-gray-400 font-medium uppercase tracking-wider leading-relaxed">
                     {method.desc}
                   </p>
                 </motion.div>
               ))}
+            </div>
+
+            <div className="mt-6 flex flex-col items-center gap-3 sm:flex-row lg:items-center">
+              <p className="text-sm font-semibold text-gray-700">Follow us</p>
+              <div className="flex gap-2">
+                {socialLinks({ ...DEFAULT_SITE_SETTINGS, ...contact }).map((social) => (
+                  <a
+                    key={social.network}
+                    href={social.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex h-10 w-10 items-center justify-center rounded-full border border-gray-200 bg-white text-brand-blue transition-colors hover:border-brand-red hover:bg-brand-red hover:text-white"
+                    aria-label={`Cherith on ${social.label}`}
+                  >
+                    <SocialIcon network={social.network} />
+                  </a>
+                ))}
+              </div>
             </div>
           </div>
 

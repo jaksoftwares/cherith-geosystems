@@ -17,6 +17,7 @@ import {
   Quote,
   X,
   UserCircle,
+  Images,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { signOut } from "@/app/auth/actions";
@@ -37,6 +38,7 @@ const navigation: { title?: string; items: NavItem[] }[] = [
       { name: "Services", href: "/admin/services", icon: Map },
       { name: "Projects", href: "/admin/projects", icon: Briefcase },
       { name: "Blog", href: "/admin/blog", icon: FileText },
+      { name: "Media library", href: "/admin/media", icon: Images },
     ],
   },
   {

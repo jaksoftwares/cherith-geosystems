@@ -643,7 +643,7 @@ Current site:
 Olympic House, 1st Floor, Room 104
 P.O. Box 1968-00200
 Nairobi, Kenya
-0790034580
+0111 256 669
 info@cherith.co.ke
 
 This information should be standardized everywhere.
@@ -653,7 +653,7 @@ Use one canonical business identity:
 Cherith GeoSystems
 Olympic House, 1st Floor, Room 104
 Nairobi, Kenya
-+254 790 034 580
++254 111 256 669
 info@cherith.co.ke
 https://www.cherith.co.ke/
 

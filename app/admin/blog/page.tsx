@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { Badge, ButtonLink, Card, EmptyState, ErrorNotice, Input, PageHeader, Table, Td, Th, iconButtonClass } from "@/components/admin/ui";
 import { cn } from "@/lib/cn";
+import { getPostTotals } from "@/lib/admin/blog-stats";
 import { DeleteButton } from "@/components/admin/delete-button";
 import { deleteBlogPost } from "@/app/admin/blog/actions";
 import { getPostStatus } from "@/app/admin/blog/status";
@@ -57,6 +58,8 @@ export default async function BlogAdminPage({
   if (error) {
     console.error("Error fetching blogs:", error);
   }
+
+  const totals = await getPostTotals(supabase, (posts ?? []).map((p) => p.id as string));
 
   const counts: Record<string, number> = { all: allPosts?.length ?? 0, published: 0, draft: 0, scheduled: 0 };
   for (const p of allPosts ?? []) counts[getPostStatus(p)] += 1;
@@ -121,6 +124,8 @@ export default async function BlogAdminPage({
                 <Th>Author</Th>
                 <Th>Date</Th>
                 <Th>Status</Th>
+                <Th align="right">Views</Th>
+                <Th align="right">Shares</Th>
                 <Th align="right">Actions</Th>
               </tr>
             </thead>
@@ -164,6 +169,16 @@ export default async function BlogAdminPage({
                       <Badge variant={postStatus === "published" ? "green" : postStatus === "scheduled" ? "purple" : "gray"}>
                         {postStatus === "published" ? "Published" : postStatus === "scheduled" ? "Scheduled" : "Draft"}
                       </Badge>
+                    </Td>
+                    <Td align="right" className="tabular-nums">
+                      {postStatus === "published" ? (
+                        <span title={`${totals.get(post.id)?.views_7d ?? 0} in the last 7 days`}>{(totals.get(post.id)?.views ?? 0).toLocaleString()}</span>
+                      ) : (
+                        <span className="text-gray-400">—</span>
+                      )}
+                    </Td>
+                    <Td align="right" className="tabular-nums">
+                      {postStatus === "published" ? (totals.get(post.id)?.shares ?? 0).toLocaleString() : <span className="text-gray-400">—</span>}
                     </Td>
                     <Td align="right">
                       <div className="flex items-center justify-end gap-1">

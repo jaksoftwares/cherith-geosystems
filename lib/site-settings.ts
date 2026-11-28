@@ -5,6 +5,13 @@
  */
 import { z } from "zod";
 
+/** A full profile link, or empty to hide that network. */
+const socialUrl = z
+  .string()
+  .trim()
+  .max(300)
+  .refine((v) => v === "" || /^https:\/\/\S+$/.test(v), "Paste the full link, starting with https://");
+
 export const siteSettingsSchema = z.object({
   company_name: z.string().trim().min(2, "Add the company name").max(80),
   company_full_name: z.string().trim().max(120),
@@ -15,6 +22,11 @@ export const siteSettingsSchema = z.object({
   office_phone: z.string().trim().min(7, "Add a phone number").max(30),
   office_email: z.string().trim().email("Use a valid email address"),
   office_hours: z.string().trim().max(80),
+
+  social_facebook: socialUrl,
+  social_instagram: socialUrl,
+  social_tiktok: socialUrl,
+  social_linkedin: socialUrl,
 
   experience_years: z.number({ message: "Enter a number" }).int().min(0).max(200),
   counties_covered: z.number({ message: "Enter a number" }).int().min(0).max(100),
@@ -31,9 +43,14 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
 
   address_line: "Olympic House, 1st Floor, Room 104",
   address_area: "P.O. Box 1968-00200, Nairobi, Kenya",
-  office_phone: "+254 790 034 580",
+  office_phone: "0111 256 669",
   office_email: "info@cherith.co.ke",
   office_hours: "Mon–Sat, 8am to 5pm EAT",
+
+  social_facebook: "https://web.facebook.com/profile.php?id=61592824675970",
+  social_instagram: "https://www.instagram.com/cherithinformatics/",
+  social_tiktok: "https://www.tiktok.com/@cherith.informati",
+  social_linkedin: "https://www.linkedin.com/company/cherithgeomatics",
 
   experience_years: 19,
   counties_covered: 47,
@@ -53,4 +70,26 @@ export function mergeSettings(rows: { key: string; value: unknown }[] | null | u
     if (typeof value === typeof fallback && !(typeof value === "number" && isNaN(value))) merged[row.key] = value;
   }
   return merged as SiteSettings;
+}
+
+export type SocialNetwork = "facebook" | "instagram" | "tiktok" | "linkedin";
+
+/** The social profiles that have a link, in display order. */
+export function socialLinks(settings: SiteSettings): { network: SocialNetwork; label: string; url: string }[] {
+  const all: { network: SocialNetwork; label: string; url: string }[] = [
+    { network: "facebook", label: "Facebook", url: settings.social_facebook },
+    { network: "instagram", label: "Instagram", url: settings.social_instagram },
+    { network: "tiktok", label: "TikTok", url: settings.social_tiktok },
+    { network: "linkedin", label: "LinkedIn", url: settings.social_linkedin },
+  ];
+  return all.filter((s) => s.url);
+}
+
+/** Turns a Kenyan number like "0111 256 669" into a tel: link, "tel:+254111256669". */
+export function telHref(phone: string): string {
+  const digits = phone.replace(/[^\d+]/g, "");
+  if (digits.startsWith("+")) return `tel:${digits}`;
+  if (digits.startsWith("254")) return `tel:+${digits}`;
+  if (digits.startsWith("0")) return `tel:+254${digits.slice(1)}`;
+  return `tel:${digits}`;
 }

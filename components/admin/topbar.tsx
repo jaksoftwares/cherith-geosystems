@@ -24,6 +24,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   new: "New",
   edit: "Edit",
   account: "My account",
+  media: "Media library",
 };
 
 /** Builds readable breadcrumbs; IDs and slugs collapse into a single "Edit" crumb. */

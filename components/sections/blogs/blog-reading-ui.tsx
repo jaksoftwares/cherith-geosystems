@@ -1,16 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, useScroll, useSpring, AnimatePresence } from "framer-motion";
-import Image from "next/image";
 import Link from "next/link";
-import { ArrowLeft, Calendar, Clock, Share2, Facebook, Twitter, Linkedin, Link as LinkIcon, Check } from "lucide-react";
-import ReactMarkdown from 'react-markdown';
-import rehypeSanitize from 'rehype-sanitize';
+import { ArrowLeft, Calendar, Clock, Check } from "lucide-react";
 import { optimizeImage } from "@/lib/utils";
+import { ArticleBody } from "@/components/blog/article-body";
+import { ShareButtons } from "@/components/blog/share-buttons";
+import { useBlogTracking } from "@/components/blog/use-blog-tracking";
 
 type BlogItem = {
+  slug: string;
   title: string;
+  excerpt?: string;
   category: string;
   author: string;
   date: string;
@@ -21,67 +23,47 @@ type BlogItem = {
 
 export function BlogReadingUI({ blog }: { blog: BlogItem }) {
   const { scrollYProgress } = useScroll();
-  const scaleX = useSpring(scrollYProgress, {
-    stiffness: 100,
-    damping: 30,
-    restDelta: 0.001
-  });
-
+  const scaleX = useSpring(scrollYProgress, { stiffness: 100, damping: 30, restDelta: 0.001 });
   const [showToast, setShowToast] = useState(false);
+  const endRef = useRef<HTMLDivElement>(null);
+  const { trackShare } = useBlogTracking(blog.slug, endRef);
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(window.location.href);
-    setShowToast(true);
-    setTimeout(() => setShowToast(false), 3000);
-  };
+  useEffect(() => {
+    if (!showToast) return;
+    const t = setTimeout(() => setShowToast(false), 3000);
+    return () => clearTimeout(t);
+  }, [showToast]);
 
-  const handleShare = async () => {
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: blog.title,
-          text: `Read this article from Cherith GeoSystems: ${blog.title}`,
-          url: window.location.href,
-        });
-      } catch (err) {
-        console.log("Share cancelled or failed");
-      }
-    } else {
-      handleCopy();
-    }
-  };
+  const isCompanyAuthor = /cherith|team/i.test(blog.author);
 
-  const shareTwitter = () => {
-    window.open(`https://twitter.com/intent/tweet?url=${encodeURIComponent(window.location.href)}&text=${encodeURIComponent(blog.title)}`, '_blank');
-  };
-
-  const shareFacebook = () => {
-    window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(window.location.href)}`, '_blank');
-  };
-
-  const shareLinkedIn = () => {
-    window.open(`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(window.location.href)}`, '_blank');
-  };
+  const share = (
+    <ShareButtons
+      title={blog.title}
+      text={blog.excerpt}
+      onShared={(channel) => {
+        trackShare(channel);
+        if (channel === "copy") setShowToast(true);
+      }}
+    />
+  );
 
   return (
     <>
       {/* Top Scroll Progress Bar */}
-      <motion.div
-        className="fixed top-0 left-0 right-0 h-1.5 bg-brand-red z-50 origin-left"
-        style={{ scaleX }}
-      />
+      <motion.div className="fixed top-0 left-0 right-0 h-1.5 bg-brand-red z-50 origin-left" style={{ scaleX }} />
 
       {/* Blog Article Hero Header */}
       <section className="relative min-h-[60vh] flex items-center justify-center pt-24 pb-12 overflow-hidden bg-gray-900 group">
-        <motion.div 
+        <motion.div
           initial={{ scale: 1.1 }}
           animate={{ scale: 1 }}
           transition={{ duration: 1.5, ease: "easeOut" }}
           className="absolute inset-0 z-0"
         >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={optimizeImage(blog.image, 1920)}
-            alt={blog.title}
+            alt=""
             className="absolute inset-0 w-full h-full object-cover object-center opacity-40 blur-[2px] transition-all duration-700 group-hover:blur-none group-hover:opacity-50"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-gray-900 via-gray-900/70 to-brand-blue/80 transition-colors duration-700"></div>
@@ -96,18 +78,13 @@ export function BlogReadingUI({ blog }: { blog: BlogItem }) {
             Back to Blogs
           </Link>
 
-          <motion.div 
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6 }}
-            className="mb-6"
-          >
-            <span className="bg-brand-red text-white text-xs font-bold uppercase tracking-widest px-3 py-1.5 rounded shadow-lg backdrop-blur cursor-pointer hover:bg-brand-blue transition-colors">
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }} className="mb-6">
+            <span className="bg-brand-red text-white text-xs font-bold uppercase tracking-widest px-3 py-1.5 rounded shadow-lg">
               {blog.category}
             </span>
           </motion.div>
 
-          <motion.h1 
+          <motion.h1
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.1 }}
@@ -117,9 +94,7 @@ export function BlogReadingUI({ blog }: { blog: BlogItem }) {
           </motion.h1>
 
           <div className="flex flex-wrap items-center gap-6 text-sm font-medium text-gray-300 uppercase tracking-wider border-t border-gray-100/20 pt-6">
-            <span className="flex items-center gap-2 border-r border-gray-600 pr-6">
-              By {blog.author}
-            </span>
+            <span className="flex items-center gap-2 border-r border-gray-600 pr-6">By {blog.author}</span>
             <span className="flex items-center gap-1.5 border-r border-gray-600 pr-6">
               <Calendar className="w-4 h-4 text-brand-red" /> {blog.date}
             </span>
@@ -130,80 +105,66 @@ export function BlogReadingUI({ blog }: { blog: BlogItem }) {
         </div>
       </section>
 
-      {/* Reading Container with Sticky Socials */}
-      <section className="py-20 bg-white relative">
+      {/* Reading Container with Sticky Share Bar */}
+      <section className="py-16 md:py-20 bg-white relative">
         <div className="container mx-auto px-4 md:px-8 max-w-6xl flex flex-col lg:flex-row gap-12 relative">
-          
           {/* Left Sticky Sidebar (Desktop) */}
           <div className="hidden lg:block w-16 flex-shrink-0 relative">
-            <div className="sticky top-40 flex flex-col gap-4 text-gray-400">
-               <button onClick={handleCopy} className="w-12 h-12 rounded-full border border-gray-200 flex items-center justify-center hover:bg-brand-blue hover:text-white hover:border-brand-blue transition-all group relative" title="Copy Link">
-                 <LinkIcon className="w-5 h-5 group-hover:scale-110 transition-transform" />
-               </button>
-               <button onClick={shareTwitter} className="w-12 h-12 rounded-full border border-gray-200 flex items-center justify-center hover:bg-black hover:text-white hover:border-black transition-all group" title="Share on X">
-                 <svg className="w-5 h-5 group-hover:scale-110 transition-transform fill-current" viewBox="0 0 24 24"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
-               </button>
-               <button onClick={shareFacebook} className="w-12 h-12 rounded-full border border-gray-200 flex items-center justify-center hover:bg-blue-600 hover:text-white hover:border-blue-600 transition-all group" title="Share on Facebook">
-                 <Facebook className="w-5 h-5 group-hover:scale-110 transition-transform" />
-               </button>
-               <button onClick={shareLinkedIn} className="w-12 h-12 rounded-full border border-gray-200 flex items-center justify-center hover:bg-blue-700 hover:text-white hover:border-blue-700 transition-all group" title="Share on LinkedIn">
-                 <Linkedin className="w-5 h-5 group-hover:scale-110 transition-transform" />
-               </button>
-            </div>
+            <div className="sticky top-40">{share}</div>
           </div>
 
           {/* Main Article Content */}
-          <div className="max-w-3xl flex-grow">
-            <motion.div
-              initial={{ opacity: 0, y: 30 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: "-100px" }}
-              transition={{ duration: 0.6 }}
-              className="prose prose-lg md:prose-xl prose-blue max-w-none prose-headings:font-cherith prose-headings:text-brand-blue prose-a:text-brand-red prose-img:rounded-2xl prose-img:shadow-xl"
-            >
-              <ReactMarkdown rehypePlugins={[rehypeSanitize]}>
-                {blog.content}
-              </ReactMarkdown>
-            </motion.div>
+          <div className="max-w-3xl flex-grow min-w-0">
+            <ArticleBody content={blog.content} />
+            <div ref={endRef} aria-hidden="true" />
+
+            {/* Share (all screen sizes) */}
+            <div className="mt-12 rounded-2xl border border-gray-200 bg-gray-50 p-6">
+              <p className="font-cherith text-lg font-bold text-brand-blue">Found this useful? Share it.</p>
+              <p className="mt-1 text-sm text-gray-600">Send it to someone who is buying land or planning a project.</p>
+              <div className="mt-4">
+                <ShareButtons
+                  layout="row"
+                  title={blog.title}
+                  text={blog.excerpt}
+                  onShared={(channel) => {
+                    trackShare(channel);
+                    if (channel === "copy") setShowToast(true);
+                  }}
+                />
+              </div>
+            </div>
 
             {/* Author Block */}
-            <motion.div 
-               initial={{ opacity: 0, y: 20 }}
-               whileInView={{ opacity: 1, y: 0 }}
-               viewport={{ once: true }}
-               className="mt-16 pt-8 border-t border-gray-200 flex flex-col sm:flex-row gap-6 items-center justify-between bg-gray-50 p-6 md:p-8 rounded-2xl border"
-            >
-              <div className="flex items-center gap-4">
-                 <div className="w-16 h-16 bg-brand-blue rounded-full flex items-center justify-center text-white font-extrabold font-cherith text-2xl shadow-lg ring-4 ring-brand-blue/20">
-                   {blog.author.charAt(0)}
-                 </div>
-                 <div>
-                    <p className="text-xs font-bold text-brand-red uppercase tracking-widest leading-none mb-1">Author</p>
-                    <p className="text-brand-blue font-bold text-xl font-cherith mb-1">{blog.author}</p>
-                    <p className="text-gray-500 text-sm">Mapping Specialist & Lead Consultant</p>
-                 </div>
+            <div className="mt-8 flex items-center gap-4 border-t border-gray-200 pt-8">
+              <div className="w-14 h-14 bg-brand-blue rounded-full flex items-center justify-center text-white font-extrabold font-cherith text-xl shadow-lg ring-4 ring-brand-blue/20">
+                {blog.author.charAt(0)}
               </div>
-              <button onClick={handleShare} className="flex items-center gap-2 px-6 py-3 rounded-full bg-white border border-gray-300 shadow-sm text-gray-700 hover:text-white hover:bg-brand-blue hover:border-brand-blue transition-all font-medium text-sm w-full sm:w-auto justify-center group">
-                <Share2 className="w-4 h-4 group-hover:rotate-12 transition-transform" /> Share Article
-              </button>
-            </motion.div>
+              <div>
+                <p className="text-xs font-bold text-brand-red uppercase tracking-widest leading-none mb-1">Written by</p>
+                <p className="text-brand-blue font-bold text-lg font-cherith">{blog.author}</p>
+                <p className="text-gray-500 text-sm">
+                  {isCompanyAuthor ? "Licensed land surveyors and GIS specialists, Nairobi" : "Cherith GeoSystems"}
+                </p>
+              </div>
+            </div>
           </div>
-          
         </div>
       </section>
-      {/* Custom Toast Notification */}
+
       <AnimatePresence>
         {showToast && (
           <motion.div
             initial={{ opacity: 0, y: 50, scale: 0.9 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.9 }}
+            role="status"
             className="fixed bottom-10 left-1/2 -translate-x-1/2 z-50 bg-gray-900 text-white px-6 py-3 rounded-full shadow-2xl flex items-center gap-3 border border-gray-700/50"
           >
-            <div className="w-6 h-6 rounded-full bg-emerald-500 flex items-center justify-center shadow-lg shadow-emerald-500/20">
+            <div className="w-6 h-6 rounded-full bg-emerald-500 flex items-center justify-center">
               <Check className="w-3.5 h-3.5" />
             </div>
-            <span className="text-sm font-bold tracking-wide">Link copied to clipboard!</span>
+            <span className="text-sm font-bold tracking-wide">Link copied</span>
           </motion.div>
         )}
       </AnimatePresence>
