@@ -26,7 +26,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const ogImageUrl = `${baseUrl}/api/og-image?slug=${blog.slug}`;
 
   return {
-    title: blog.seo_title || `${blog.title} | Cherith GeoSystems`,
+    // The root layout appends " | Cherith GeoSystems". A custom SEO title that already
+    // names the company is used as-is so the brand isn't repeated.
+    title: blog.seo_title
+      ? blog.seo_title.includes("Cherith")
+        ? { absolute: blog.seo_title }
+        : blog.seo_title
+      : blog.title,
     description: blog.meta_description || blog.excerpt || blog.title,
     openGraph: {
       title: blog.seo_title || blog.title,
@@ -64,10 +70,9 @@ export default async function BlogPostPage({ params }: Props) {
     headline: blog.title,
     description: blog.excerpt,
     image: `${baseUrl}/api/og-image?slug=${blog.slug}`,
-    author: {
-      "@type": "Person",
-      name: blog.author,
-    },
+    author: /cherith|team/i.test(blog.author)
+      ? { "@type": "Organization", name: "Cherith GeoSystems", url: baseUrl }
+      : { "@type": "Person", name: blog.author },
     publisher: {
       "@type": "Organization",
       name: "Cherith GeoSystems",
@@ -76,7 +81,8 @@ export default async function BlogPostPage({ params }: Props) {
         url: `${baseUrl}/icon.png`,
       },
     },
-    datePublished: new Date(blog.date).toISOString(),
+    datePublished: blog.publishedAt,
+    mainEntityOfPage: `${baseUrl}/blogs/${blog.slug}`,
   };
 
   return (

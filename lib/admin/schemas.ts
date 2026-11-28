@@ -84,6 +84,7 @@ export type ProjectValues = z.output<typeof projectSchema>;
 /* ───────────────────────────────── Blog ───────────────────────────────── */
 
 export const BLOG_CATEGORIES = [
+  { value: "Land Buyer's Guide", label: "Land buyer's guide" },
   { value: "News", label: "General news" },
   { value: "Geospatial", label: "Geospatial intelligence" },
   { value: "Surveying", label: "Technical surveying" },
@@ -102,7 +103,7 @@ export const blogSchema = z
     author: z.string().trim().min(1, "Add an author").max(80),
     tags: z.string().default(""),
     featured: z.boolean().default(false),
-    seo_title: z.string().trim().max(70, "Search engines cut titles after about 60 characters").default(""),
+    seo_title: z.string().trim().max(80, "Keep it under 80 characters; Google shows about 60").default(""),
     meta_description: z.string().trim().max(170, "Search engines cut descriptions after about 160 characters").default(""),
     status: z.enum(["draft", "published", "scheduled"]),
     /** ISO date string; required when status is "scheduled". */

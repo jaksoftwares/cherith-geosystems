@@ -1,6 +1,9 @@
 import { MetadataRoute } from 'next';
 import { getBlogs } from '@/lib/api/blogs';
 
+// Picks up scheduled posts once they go live.
+export const revalidate = 3600;
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 
                 process.env.NEXT_PUBLIC_APP_URL || 

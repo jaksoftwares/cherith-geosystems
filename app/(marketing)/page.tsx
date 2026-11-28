@@ -15,9 +15,13 @@ import { Testimonials } from "@/components/sections/testimonials";
 import { LatestUpdates } from "@/components/sections/latest-updates";
 import { CTA } from "@/components/sections/cta";
 import { getPartners, getSiteSettings, getTestimonials } from "@/lib/api/site-content";
+import { getBlogs } from "@/lib/api/blogs";
+
+// Refresh every 5 minutes so newly live (including scheduled) posts and admin edits show up.
+export const revalidate = 300;
 
 export default async function Home() {
-  const [settings, partners, testimonials] = await Promise.all([getSiteSettings(), getPartners(), getTestimonials()]);
+  const [settings, partners, testimonials, posts] = await Promise.all([getSiteSettings(), getPartners(), getTestimonials(), getBlogs()]);
   return (
     <div className="flex flex-col w-full bg-zinc-50 font-sans">
       <Hero stats={{ experienceYears: settings.experience_years, counties: settings.counties_covered, projects: settings.projects_completed }} />
@@ -26,7 +30,7 @@ export default async function Home() {
       <Features />
       <Projects />
       <Testimonials items={testimonials} />
-      <LatestUpdates />
+      <LatestUpdates posts={posts} />
       <Partners items={partners} />
       <CTA />
     </div>

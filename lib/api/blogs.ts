@@ -1,5 +1,8 @@
 import { supabase } from "@/lib/supabase";
 
+/** Used when a post has no cover image (the old placeholder file did not exist). */
+const FALLBACK_COVER = "/images/land-surveyors-demarcating.jpg";
+
 export interface SupabaseBlogPost {
   id: string;
   slug: string;
@@ -34,6 +37,8 @@ export type BlogPost = {
   seo_title?: string;
   meta_description?: string;
   tags?: string[];
+  /** ISO publish timestamp, for structured data and sorting. */
+  publishedAt: string;
 };
 
 export async function getBlogs(): Promise<BlogPost[]> {
@@ -55,7 +60,7 @@ export async function getBlogs(): Promise<BlogPost[]> {
     title: blog.title,
     excerpt: blog.excerpt,
     category: blog.category || "General",
-    image: blog.cover_image_url || "/images/placeholder.jpg",
+    image: blog.cover_image_url || FALLBACK_COVER,
     author: blog.author || "Cherith Team",
     date: new Date(blog.published_at || new Date()).toLocaleDateString("en-US", {
       month: "long",
@@ -68,6 +73,7 @@ export async function getBlogs(): Promise<BlogPost[]> {
     seo_title: blog.seo_title,
     meta_description: blog.meta_description,
     tags: blog.tags,
+    publishedAt: blog.published_at,
   }));
 }
 
@@ -92,7 +98,7 @@ export async function getBlogBySlug(slug: string): Promise<BlogPost | null> {
     title: blog.title,
     excerpt: blog.excerpt,
     category: blog.category || "General",
-    image: blog.cover_image_url || "/images/placeholder.jpg",
+    image: blog.cover_image_url || FALLBACK_COVER,
     author: blog.author || "Cherith Team",
     date: new Date(blog.published_at || new Date()).toLocaleDateString("en-US", {
       month: "long",
@@ -105,5 +111,6 @@ export async function getBlogBySlug(slug: string): Promise<BlogPost | null> {
     seo_title: blog.seo_title,
     meta_description: blog.meta_description,
     tags: blog.tags,
+    publishedAt: blog.published_at,
   };
 }

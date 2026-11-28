@@ -4,6 +4,9 @@ import { BlogsGrid } from "@/components/sections/blogs/blogs-grid";
 import { CTA } from "@/components/sections/cta";
 import { getBlogs } from "@/lib/api/blogs";
 
+// Scheduled posts go live when their time passes; refresh the list every 5 minutes to pick them up.
+export const revalidate = 300;
+
 export const metadata: Metadata = {
   title: "Blogs & Knowledge Hub | Cherith GeoSystems",
   description: "Stay ahead with the latest perspectives on advanced geospatial analysis, cadastral surveying, GIS technologies, and structural mapping.",

@@ -3,11 +3,14 @@ import Link from "next/link";
 import { ArrowRight, Calendar } from "lucide-react";
 import { blogsData } from "@/lib/data/blogs";
 
-export function LatestUpdates() {
-  // Get the latest 3 activities/updates/blogs to show on home page
-  const updates = blogsData
-    .filter(post => ["Field Activity", "Industry Event", "Workshops"].includes(post.category))
-    .slice(0, 3);
+type UpdateCard = { slug: string; title: string; excerpt: string; image: string; category: string; date: string };
+
+/** The newest published posts; falls back to the built-in examples only if none are published yet. */
+export function LatestUpdates({ posts }: { posts?: UpdateCard[] | null }) {
+  const updates: UpdateCard[] =
+    posts && posts.length > 0
+      ? posts.slice(0, 3)
+      : blogsData.filter((post) => ["Field Activity", "Industry Event", "Workshops"].includes(post.category)).slice(0, 3);
 
   return (
     <section className="py-12 md:py-16 bg-zinc-50 relative overflow-hidden">

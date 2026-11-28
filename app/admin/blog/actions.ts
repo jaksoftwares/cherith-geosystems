@@ -83,7 +83,7 @@ export async function saveBlogPost(
       .map((t) => t.trim())
       .filter(Boolean),
     featured: v.featured,
-    seo_title: v.seo_title || v.title,
+    seo_title: v.seo_title || null,
     meta_description: v.meta_description || plainSummary(v.content),
     reading_time: calculateReadingTime(v.content),
     published,
