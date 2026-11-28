@@ -41,9 +41,9 @@ function isLikelyBot() {
  * Records a view when the post opens and a "read" when the reader reaches the
  * end of the article. Returns trackShare for the share buttons.
  */
-export function useBlogTracking(slug: string, endRef: RefObject<HTMLElement | null>) {
+export function useBlogTracking(slug: string, endRef: RefObject<HTMLElement | null>, enabled = true) {
   useEffect(() => {
-    if (isLikelyBot()) return;
+    if (!enabled || isLikelyBot()) return;
     const id = visitorId();
     const source = trafficSource();
     recordBlogEvent({ slug, event: "view", source, visitorId: id });
@@ -60,14 +60,14 @@ export function useBlogTracking(slug: string, endRef: RefObject<HTMLElement | nu
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [slug, endRef]);
+  }, [slug, endRef, enabled]);
 
   const trackShare = useCallback(
     (channel: ShareChannel) => {
-      if (isLikelyBot()) return;
+      if (!enabled || isLikelyBot()) return;
       recordBlogEvent({ slug, event: "share", channel, source: trafficSource(), visitorId: visitorId() });
     },
-    [slug]
+    [slug, enabled]
   );
 
   return { trackShare };

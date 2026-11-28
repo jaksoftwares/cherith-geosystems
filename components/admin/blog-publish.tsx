@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { addDays, format, formatDistanceToNow, nextMonday, set } from "date-fns";
-import { CalendarClock, CheckCircle2, Circle, Copy, ExternalLink, Globe, Loader2, PencilLine, Send, X } from "lucide-react";
+import { CalendarClock, CheckCircle2, Circle, Copy, ExternalLink, Eye, Globe, Loader2, PencilLine, Send, X } from "lucide-react";
 import type { PostStatus } from "@/app/admin/blog/status";
 import { Button, Field, Input, buttonClass, iconButtonClass } from "@/components/admin/ui";
 import { SocialIcon, WhatsAppIcon } from "@/components/social-icons";
@@ -37,6 +37,7 @@ export function PublishPanel({
   liveStatus,
   publishedAt,
   publicUrl,
+  previewUrl,
   isSubmitting,
   isDirty,
   onSave,
@@ -46,6 +47,8 @@ export function PublishPanel({
   liveStatus: PostStatus;
   publishedAt: string | null;
   publicUrl: string | null;
+  /** Full-page preview of the last saved version; null until the post is first saved. */
+  previewUrl: string | null;
   isSubmitting: boolean;
   isDirty: boolean;
   onSave: () => void;
@@ -89,6 +92,11 @@ export function PublishPanel({
       </div>
 
       <div className="space-y-2 p-5">
+        {previewUrl && (
+          <a href={previewUrl} target="_blank" rel="noopener noreferrer" className={buttonClass("ghost", "sm", "w-full")} title="Opens the last saved version in a new tab">
+            <Eye /> {isDirty ? "Preview last saved version" : "Preview full page"}
+          </a>
+        )}
         {liveStatus === "draft" && (
           <>
             <Button className="w-full" onClick={() => onOpenPublish("now")} disabled={isSubmitting}>

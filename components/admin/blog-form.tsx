@@ -428,6 +428,7 @@ export function BlogForm({ post, aside }: { post?: BlogPostRow; aside?: React.Re
             liveStatus={liveStatus}
             publishedAt={liveAt}
             publicUrl={post && liveStatus === "published" ? `/blogs/${post.slug}` : null}
+            previewUrl={post ? `/blogs/preview/${post.id}` : null}
             isSubmitting={isSubmitting}
             isDirty={isDirty}
             onSave={saveCurrent}

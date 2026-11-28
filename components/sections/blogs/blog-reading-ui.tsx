@@ -21,12 +21,13 @@ type BlogItem = {
   content: string;
 };
 
-export function BlogReadingUI({ blog }: { blog: BlogItem }) {
+/** `preview` (admin preview page) turns reader tracking off. */
+export function BlogReadingUI({ blog, preview = false }: { blog: BlogItem; preview?: boolean }) {
   const { scrollYProgress } = useScroll();
   const scaleX = useSpring(scrollYProgress, { stiffness: 100, damping: 30, restDelta: 0.001 });
   const [showToast, setShowToast] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
-  const { trackShare } = useBlogTracking(blog.slug, endRef);
+  const { trackShare } = useBlogTracking(blog.slug, endRef, !preview);
 
   useEffect(() => {
     if (!showToast) return;

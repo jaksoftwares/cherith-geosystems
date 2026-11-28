@@ -114,3 +114,28 @@ export async function getBlogBySlug(slug: string): Promise<BlogPost | null> {
     publishedAt: blog.published_at,
   };
 }
+
+/** Maps a blog_posts row to the shape the public pages use (also used by the admin preview). */
+export function toBlogPost(blog: SupabaseBlogPost): BlogPost {
+  return {
+    id: blog.id,
+    slug: blog.slug,
+    title: blog.title,
+    excerpt: blog.excerpt,
+    category: blog.category || "General",
+    image: blog.cover_image_url || FALLBACK_COVER,
+    author: blog.author || "Cherith Team",
+    date: new Date(blog.published_at || new Date()).toLocaleDateString("en-US", {
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+    }),
+    readingTime: blog.reading_time || "5 min read",
+    featured: blog.featured || false,
+    content: blog.content || "",
+    seo_title: blog.seo_title,
+    meta_description: blog.meta_description,
+    tags: blog.tags,
+    publishedAt: blog.published_at,
+  };
+}

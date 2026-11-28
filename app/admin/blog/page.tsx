@@ -182,11 +182,15 @@ export default async function BlogAdminPage({
                     </Td>
                     <Td align="right">
                       <div className="flex items-center justify-end gap-1">
-                        {postStatus === "published" && (
-                          <Link href={`/blogs/${post.slug}`} target="_blank" className={iconButtonClass()} aria-label={`View ${post.title} on site`} title="View on site">
-                            <Eye />
-                          </Link>
-                        )}
+                        <Link
+                          href={postStatus === "published" ? `/blogs/${post.slug}` : `/blogs/preview/${post.id}`}
+                          target="_blank"
+                          className={iconButtonClass()}
+                          aria-label={postStatus === "published" ? `View ${post.title} on site` : `Preview ${post.title}`}
+                          title={postStatus === "published" ? "View on site" : "Preview"}
+                        >
+                          <Eye />
+                        </Link>
                         <Link href={`/admin/blog/${post.id}/edit`} className={iconButtonClass()} aria-label={`Edit ${post.title}`} title="Edit">
                           <Edit />
                         </Link>
