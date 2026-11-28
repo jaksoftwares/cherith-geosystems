@@ -80,6 +80,7 @@ export function FormFooter({
   submitLabel,
   cancelHref,
   disabled,
+  extra,
 }: {
   isSubmitting: boolean;
   isDirty: boolean;
@@ -87,6 +88,8 @@ export function FormFooter({
   submitLabel: string;
   cancelHref: string;
   disabled?: boolean;
+  /** Extra button shown after the save button, e.g. "Publish…". */
+  extra?: React.ReactNode;
 }) {
   useNow(30_000); // keep "Saved x minutes ago" fresh
 
@@ -109,6 +112,7 @@ export function FormFooter({
             {isSubmitting && <Loader2 className="animate-spin" />}
             {submitLabel}
           </Button>
+          {extra}
         </div>
       </div>
     </div>

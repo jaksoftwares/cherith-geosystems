@@ -23,7 +23,7 @@ function plainSummary(markdown: string, max = 155): string {
 export async function saveBlogPost(
   id: string | null,
   input: BlogInput
-): Promise<ActionResult<{ id: string; slug: string; savedAt: string }>> {
+): Promise<ActionResult<{ id: string; slug: string; savedAt: string; publishedAt: string | null }>> {
   const admin = await getAdmin();
   if (!admin) return { ok: false, error: NOT_AUTHORISED };
 
@@ -113,7 +113,7 @@ export async function saveBlogPost(
   revalidatePath(`/blogs/${v.slug}`);
   if (previousSlug && previousSlug !== v.slug) revalidatePath(`/blogs/${previousSlug}`);
 
-  return { ok: true, data: { id: savedId!, slug: v.slug, savedAt: nowIso } };
+  return { ok: true, data: { id: savedId!, slug: v.slug, savedAt: nowIso, publishedAt: published_at } };
 }
 
 export async function deleteBlogPost(id: string): Promise<ActionResult> {

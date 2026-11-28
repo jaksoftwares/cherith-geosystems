@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { formatDistanceToNow } from "date-fns";
-import { CheckCircle2, Circle, History } from "lucide-react";
+import { CheckCircle2, Circle, History, Send } from "lucide-react";
 import { saveBlogPost } from "@/app/admin/blog/actions";
 import { getPostStatus, type PostStatus } from "@/app/admin/blog/status";
 import { BLOG_CATEGORIES, blogSchema, slugify, type BlogInput, type BlogValues } from "@/lib/admin/schemas";
@@ -13,6 +13,7 @@ import { Button, Card, ErrorNotice, Field, Input, Select, Textarea } from "@/com
 import { FormFooter, ImageField, applyFieldErrors, useUnsavedChanges } from "@/components/admin/form-kit";
 import { ArticleEditor, countWords } from "@/components/admin/article-editor";
 import { useToast } from "@/components/admin/toast";
+import { PublishDialog, PublishPanel, PublishedDialog, type PublishOutcome } from "@/components/admin/blog-publish";
 import { cn } from "@/lib/cn";
 
 export type BlogPostRow = {
@@ -43,11 +44,6 @@ function toLocalInputValue(iso?: string | null) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-const STATUS_OPTIONS: { value: PostStatus; label: string; hint: string }[] = [
-  { value: "draft", label: "Draft", hint: "Only visible here in the admin." },
-  { value: "published", label: "Published", hint: "Live on the website now." },
-  { value: "scheduled", label: "Scheduled", hint: "Goes live automatically at the time you pick." },
-];
 
 /**
  * Gentle length guidance: "42 / 60", turning amber with a short note once past
@@ -66,6 +62,8 @@ function CharCount({ value, recommended, note }: { value: string; recommended: n
 
 type DraftBackup = { values: BlogInput; savedAt: string };
 
+const OUTCOME_KEY = "cherith-blog-outcome";
+
 export function BlogForm({ post, aside }: { post?: BlogPostRow; aside?: React.ReactNode }) {
   const router = useRouter();
   const toast = useToast();
@@ -78,6 +76,11 @@ export function BlogForm({ post, aside }: { post?: BlogPostRow; aside?: React.Re
     post ? getPostStatus({ published: post.published ?? false, published_at: post.published_at }) : "draft"
   );
   const formRef = useRef<HTMLFormElement>(null);
+  const [liveAt, setLiveAt] = useState<string | null>(post?.published_at ?? null);
+  const [publishDialog, setPublishDialog] = useState<null | "now" | "schedule">(null);
+  const [outcome, setOutcome] = useState<PublishOutcome | null>(null);
+  // Set just before a publish/schedule submit, so success can show the confirmation.
+  const pendingOutcome = useRef<PublishOutcome["kind"] | null>(null);
 
   const {
     register,
@@ -112,7 +115,6 @@ export function BlogForm({ post, aside }: { post?: BlogPostRow; aside?: React.Re
   const values = useWatch({ control }) as BlogInput;
   const title = values.title ?? "";
   const slug = values.slug ?? "";
-  const status = values.status;
   const seoTitle = values.seo_title ?? "";
   const metaDescription = values.meta_description ?? "";
   const excerpt = values.excerpt ?? "";
@@ -128,7 +130,7 @@ export function BlogForm({ post, aside }: { post?: BlogPostRow; aside?: React.Re
       const newerThanServer = !post?.updated_at || new Date(stored.savedAt) > new Date(post.updated_at);
       const differs = JSON.stringify(stored.values) !== JSON.stringify(getValues());
       // Depends on browser storage, so it can only run after mount.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
+       
       if (newerThanServer && differs) setBackup(stored);
       else localStorage.removeItem(draftKey);
     } catch {
@@ -137,6 +139,20 @@ export function BlogForm({ post, aside }: { post?: BlogPostRow; aside?: React.Re
     // Run once on open.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  /* ── Confirmation handed over after creating and publishing in one go ── */
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(OUTCOME_KEY);
+      if (!raw) return;
+      sessionStorage.removeItem(OUTCOME_KEY);
+      const handed = JSON.parse(raw) as PublishOutcome;
+       
+      if (handed.slug === post?.slug) setOutcome(handed);
+    } catch {
+      /* ignore */
+    }
+  }, [post?.slug]);
 
   /* ── Autosave a backup while editing ── */
   useEffect(() => {
@@ -152,11 +168,12 @@ export function BlogForm({ post, aside }: { post?: BlogPostRow; aside?: React.Re
   }, [values, isDirty, draftKey, getValues]);
 
   /* ── Ctrl/Cmd + S saves ── */
+  const saveCurrentRef = useRef<() => void>(() => formRef.current?.requestSubmit());
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
-        formRef.current?.requestSubmit();
+        saveCurrentRef.current();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -182,24 +199,39 @@ export function BlogForm({ post, aside }: { post?: BlogPostRow; aside?: React.Re
     { label: "A link to a service or the contact page", done: /\]\(\/(services|contact)/.test(content), important: false },
   ];
 
-  const submitLabel =
-    status === "scheduled"
-      ? "Schedule post"
-      : status === "published"
-        ? liveStatus === "published"
-          ? "Update post"
-          : "Publish now"
-        : liveStatus === "draft"
-          ? "Save draft"
-          : "Unpublish and save";
+  const saveLabel = liveStatus === "published" ? "Update post" : liveStatus === "scheduled" ? "Save changes" : "Save draft";
+
+  /** Saves with a given status (and optional local schedule time). All actions go through here. */
+  const submitWith = (nextStatus: PostStatus, localTime?: string) => {
+    setValue("status", nextStatus, { shouldDirty: true });
+    setValue("scheduled_for", nextStatus === "scheduled" ? (localTime ?? getValues("scheduled_for")) : "", { shouldDirty: true });
+    pendingOutcome.current = nextStatus === "published" && liveStatus !== "published" ? "published" : nextStatus === "scheduled" && localTime ? "scheduled" : null;
+    formRef.current?.requestSubmit();
+  };
+
+  /** Plain save: keeps the post in its current state. */
+  const saveCurrent = () => {
+    pendingOutcome.current = null;
+    // A scheduled post whose time has passed while editing is now live; save it as live.
+    if (getValues("status") === "scheduled" && new Date(getValues("scheduled_for") ?? "").getTime() <= Date.now()) {
+      setValue("status", "published");
+    }
+    formRef.current?.requestSubmit();
+  };
+
+  useEffect(() => {
+    saveCurrentRef.current = saveCurrent;
+  });
+
+  const unpublish = () => {
+    const message =
+      liveStatus === "published"
+        ? "Take this post off the website? It moves back to drafts and its link stops working until you publish again."
+        : "Cancel the schedule? The post stays as a draft until you publish it.";
+    if (window.confirm(message)) submitWith("draft");
+  };
 
   const onSubmit = async (v: BlogValues) => {
-    if (liveStatus === "published" && v.status === "draft") {
-      if (!window.confirm("This takes the post off the website. Continue?")) return;
-    }
-    if (v.status !== "draft" && liveStatus === "draft" && checklist.some((c) => !c.done && c.important)) {
-      if (!window.confirm("Some important items in “Before you publish” aren't done yet. Continue anyway?")) return;
-    }
     setFormError(null);
 
     const payload: BlogValues = {
@@ -211,8 +243,11 @@ export function BlogForm({ post, aside }: { post?: BlogPostRow; aside?: React.Re
     if (!result.ok) {
       applyFieldErrors(setError, result.fieldErrors);
       setFormError(result.error);
+      pendingOutcome.current = null;
+      if (result.fieldErrors?.scheduled_for) setPublishDialog("schedule");
       return;
     }
+    setPublishDialog(null);
 
     try {
       localStorage.removeItem(draftKey);
@@ -222,9 +257,20 @@ export function BlogForm({ post, aside }: { post?: BlogPostRow; aside?: React.Re
     setBackup(null);
     reset(v);
     setLiveStatus(v.status);
+    setLiveAt(result.data.publishedAt);
     setSavedAt(result.data.savedAt);
-    toast("success", v.status === "published" ? "Post is live." : v.status === "scheduled" ? "Post scheduled." : "Draft saved.");
-    if (!post) router.replace(`/admin/blog/${result.data.id}/edit`);
+
+    const kind = pendingOutcome.current;
+    pendingOutcome.current = null;
+    const done: PublishOutcome | null = kind && result.data.publishedAt ? { kind, slug: result.data.slug, title: v.title, when: result.data.publishedAt } : null;
+    if (done) setOutcome(done);
+    else toast("success", v.status === "draft" ? (liveStatus === "draft" ? "Draft saved." : "Moved back to drafts.") : "Changes saved.");
+
+    if (!post) {
+      // The edit page is a new screen; hand the confirmation over to it.
+      if (done) sessionStorage.setItem(OUTCOME_KEY, JSON.stringify(done));
+      router.replace(`/admin/blog/${result.data.id}/edit`);
+    }
     router.refresh();
   };
 
@@ -232,7 +278,11 @@ export function BlogForm({ post, aside }: { post?: BlogPostRow; aside?: React.Re
   const previewDescription = metaDescription || excerpt || "A summary is generated from the article when you leave this blank.";
 
   return (
-    <form ref={formRef} onSubmit={handleSubmit(onSubmit)} noValidate>
+    <form ref={formRef} onSubmit={handleSubmit(onSubmit, (errs) => {
+        pendingOutcome.current = null;
+        if (!errs.scheduled_for) setPublishDialog(null);
+        toast("error", errs.scheduled_for?.message ?? "Some fields need attention. They're highlighted on the page.");
+      })} noValidate>
       {backup && (
         <div className="mb-6 flex flex-col gap-3 rounded-control border border-amber-200 bg-amber-50 px-4 py-3 text-body text-amber-900 sm:flex-row sm:items-center sm:justify-between">
           <p className="flex items-center gap-2">
@@ -374,38 +424,16 @@ export function BlogForm({ post, aside }: { post?: BlogPostRow; aside?: React.Re
         </div>
 
         <div className="space-y-6">
-          <Card title="Status">
-            <fieldset className="space-y-2">
-              <legend className="sr-only">Status</legend>
-              {STATUS_OPTIONS.map((opt) => (
-                <label
-                  key={opt.value}
-                  className={cn(
-                    "flex cursor-pointer items-start gap-3 rounded-control border px-3 py-2.5 transition-colors",
-                    status === opt.value ? "border-brand-blue bg-brand-blue/5" : "border-gray-200 hover:bg-gray-50"
-                  )}
-                >
-                  <input type="radio" value={opt.value} className="mt-0.5 h-4 w-4 text-brand-blue" {...register("status")} />
-                  <span>
-                    <span className="block text-label text-gray-900">{opt.label}</span>
-                    <span className="block text-caption text-gray-500">{opt.hint}</span>
-                  </span>
-                </label>
-              ))}
-            </fieldset>
-            {status === "scheduled" && (
-              <Field label="Go live at" htmlFor="scheduled_for" required error={errors.scheduled_for?.message} className="mt-4" hint="Your local time.">
-                <Input id="scheduled_for" type="datetime-local" aria-invalid={!!errors.scheduled_for} {...register("scheduled_for")} />
-              </Field>
-            )}
-            <label className="mt-4 flex items-start gap-3 border-t border-gray-100 pt-4">
-              <input type="checkbox" className="mt-0.5 h-4 w-4 rounded border-gray-300 text-brand-blue" {...register("featured")} />
-              <span>
-                <span className="block text-label text-gray-900">Featured post</span>
-                <span className="block text-caption text-gray-500">Highlighted at the top of the blog.</span>
-              </span>
-            </label>
-          </Card>
+          <PublishPanel
+            liveStatus={liveStatus}
+            publishedAt={liveAt}
+            publicUrl={post && liveStatus === "published" ? `/blogs/${post.slug}` : null}
+            isSubmitting={isSubmitting}
+            isDirty={isDirty}
+            onSave={saveCurrent}
+            onOpenPublish={(mode) => setPublishDialog(mode)}
+            onUnpublish={unpublish}
+          />
 
           <Card title="Before you publish">
             <ul className="space-y-2">
@@ -455,6 +483,13 @@ export function BlogForm({ post, aside }: { post?: BlogPostRow; aside?: React.Re
               <Field label="Tags" htmlFor="tags" hint="Separate with commas, e.g. land buying, title deed">
                 <Input id="tags" {...register("tags")} />
               </Field>
+              <label className="flex items-start gap-3 border-t border-gray-100 pt-4">
+                <input type="checkbox" className="mt-0.5 h-4 w-4 rounded border-gray-300 text-brand-blue" {...register("featured")} />
+                <span>
+                  <span className="block text-label text-gray-900">Featured post</span>
+                  <span className="block text-caption text-gray-500">Highlighted at the top of the blog.</span>
+                </span>
+              </label>
             </div>
           </Card>
 
@@ -462,7 +497,35 @@ export function BlogForm({ post, aside }: { post?: BlogPostRow; aside?: React.Re
         </div>
       </div>
 
-      <FormFooter isSubmitting={isSubmitting} isDirty={isDirty} savedAt={savedAt} submitLabel={submitLabel} cancelHref="/admin/blog" />
+      <FormFooter
+        isSubmitting={isSubmitting}
+        isDirty={isDirty}
+        savedAt={savedAt}
+        submitLabel={saveLabel}
+        cancelHref="/admin/blog"
+        extra={
+          liveStatus === "draft" ? (
+            <Button variant="danger" onClick={() => setPublishDialog("now")} disabled={isSubmitting}>
+              <Send /> Publish…
+            </Button>
+          ) : undefined
+        }
+      />
+
+      <PublishDialog
+        open={publishDialog !== null}
+        initialMode={publishDialog ?? "now"}
+        initialTime={liveStatus === "scheduled" && liveAt ? toLocalInputValue(liveAt) : undefined}
+        title={title}
+        summary={excerpt}
+        coverImage={coverImage}
+        publicPath={`/blogs/${slug || "your-post"}`}
+        checklist={checklist}
+        isSubmitting={isSubmitting}
+        onCancel={() => setPublishDialog(null)}
+        onConfirm={(choice) => (choice.mode === "now" ? submitWith("published") : submitWith("scheduled", choice.localTime))}
+      />
+      <PublishedDialog outcome={outcome} onClose={() => setOutcome(null)} />
       <p className="mt-2 text-right text-caption text-gray-400">Tip: press Ctrl+S (⌘S on Mac) to save.</p>
     </form>
   );
