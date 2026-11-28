@@ -1,139 +1,144 @@
-import { AdminSectionHeader, AdminBadge } from "@/components/admin/ui";
-import { Plus, Eye, Edit2, Image as ImageIcon, MapPin, Calendar, Briefcase, Tag } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { Plus, Eye, Edit2, Briefcase, Search, Star } from "lucide-react";
 import { getProjects } from "@/lib/api/projects";
 import { optimizeImage } from "@/lib/utils";
 import { deleteProject } from "@/app/admin/projects/actions";
 import { DeleteButton } from "@/components/admin/delete-button";
+import { Badge, Button, ButtonLink, Card, EmptyState, Input, PageHeader, Select, Table, Td, Th, iconButtonClass } from "@/components/admin/ui";
 
-export default async function ProjectsAdminPage() {
+export const metadata = { title: "Projects | Cherith Admin" };
+
+export default async function ProjectsAdminPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; category?: string; featured?: string }>;
+}) {
+  const { q: rawQ, category, featured } = await searchParams;
+  const q = (rawQ ?? "").trim().toLowerCase();
+
   const projects = await getProjects();
-  
-  const totalProjects = projects.length;
-  const featuredProjects = projects.filter(p => p.featured).length;
-  const uniqueCategories = new Set(projects.map(p => p.category)).size;
+  const categories = Array.from(new Set(projects.map((p) => p.category).filter(Boolean))).sort();
+  const featuredCount = projects.filter((p) => p.featured).length;
+
+  const visible = projects.filter((p) => {
+    if (category && p.category !== category) return false;
+    if (featured === "1" && !p.featured) return false;
+    if (!q) return true;
+    return [p.title, p.client, p.location].some((v) => (v ?? "").toLowerCase().includes(q));
+  });
+  const isFiltered = Boolean(q || category || featured);
 
   return (
-    <div className="space-y-8 pb-20">
-      <AdminSectionHeader 
-        title="Project Portfolio" 
-        description="Manage your extensive project database, highlight flagship engineering tasks, and showcase your best technical work."
+    <div>
+      <PageHeader
+        title="Projects"
+        description={`${projects.length} projects in the portfolio, ${featuredCount} featured on the home page.`}
         actions={
-          <Link href="/admin/projects/new" className="flex items-center gap-2 px-6 py-3 bg-brand-blue text-white rounded-2xl font-bold text-sm shadow-lg shadow-brand-blue/20 hover:bg-brand-blue/90 transition-all active:scale-95">
-            <Plus className="w-4 h-4" />
-            Add Project
-          </Link>
+          <ButtonLink href="/admin/projects/new">
+            <Plus /> New project
+          </ButtonLink>
         }
       />
 
-      {/* Stats Overview */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="bg-white rounded-[32px] p-6 border border-gray-100 shadow-sm flex items-center gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-brand-blue/5 flex items-center justify-center text-brand-blue">
-            <Briefcase className="w-6 h-6" />
+      <Card bodyClassName="p-0">
+        <form action="/admin/projects" method="get" className="flex flex-col gap-3 border-b border-gray-100 p-4 sm:flex-row sm:items-center">
+          <div className="relative w-full sm:max-w-xs">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+            <Input type="search" name="q" defaultValue={rawQ ?? ""} placeholder="Search title, client or location" className="pl-9" aria-label="Search projects" />
           </div>
-          <div>
-            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Total Projects</p>
-            <p className="text-3xl font-bold font-cherith text-brand-blue">{totalProjects}</p>
+          <Select name="category" defaultValue={category ?? ""} className="sm:w-48" aria-label="Filter by category">
+            <option value="">All categories</option>
+            {categories.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </Select>
+          <label className="flex items-center gap-2 text-label text-gray-700">
+            <input type="checkbox" name="featured" value="1" defaultChecked={featured === "1"} className="h-4 w-4 rounded border-gray-300 text-brand-blue" />
+            Featured only
+          </label>
+          <div className="flex gap-2 sm:ml-auto">
+            <Button type="submit" variant="secondary">Apply</Button>
+            {isFiltered && (
+              <ButtonLink href="/admin/projects" variant="ghost">
+                Clear
+              </ButtonLink>
+            )}
           </div>
-        </div>
+        </form>
 
-        <div className="bg-white rounded-[32px] p-6 border border-gray-100 shadow-sm flex items-center gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-brand-red/5 flex items-center justify-center text-brand-red">
-            <Tag className="w-6 h-6" />
-          </div>
-          <div>
-            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Categories</p>
-            <p className="text-3xl font-bold font-cherith text-brand-blue">{uniqueCategories}</p>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-[32px] p-6 border border-gray-100 shadow-sm flex items-center gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-zinc-100 flex items-center justify-center text-gray-500">
-            <ImageIcon className="w-6 h-6" />
-          </div>
-          <div>
-            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Flagship/Featured</p>
-            <p className="text-3xl font-bold font-cherith text-brand-blue">{featuredProjects}</p>
-          </div>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {projects.map((project) => (
-          <div key={project.id} className="bg-white rounded-[32px] border border-gray-100 shadow-sm overflow-hidden group hover:shadow-xl transition-all duration-500 flex flex-col h-full">
-            
-            <div className="relative h-48">
-              <Image 
-                src={project.image_url.startsWith('http') ? optimizeImage(project.image_url, 600) : project.image_url} 
-                alt={project.title} 
-                fill 
-                className="object-cover group-hover:scale-105 transition-transform duration-700"
-              />
-              <div className="absolute inset-0 bg-brand-blue/20 group-hover:bg-brand-blue/10 transition-colors"></div>
-              <div className="absolute top-4 left-4 flex flex-col gap-2">
-                <AdminBadge variant="blue">
-                  {project.category}
-                </AdminBadge>
-                {project.featured && (
-                  <AdminBadge variant="red">
-                    Featured
-                  </AdminBadge>
-                )}
-              </div>
-            </div>
-            
-            <div className="p-6 flex flex-col flex-1">
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex flex-col gap-1">
-                  <div className="flex items-center gap-1 text-[10px] font-bold text-gray-400 uppercase tracking-widest">
-                    <MapPin className="w-3 h-3 text-brand-red" />
-                    {project.location}
-                  </div>
-                  <div className="flex items-center gap-1 text-[10px] font-bold text-gray-400 uppercase tracking-widest">
-                    <Calendar className="w-3 h-3 text-brand-red" />
-                    {project.year}
-                  </div>
-                </div>
-                
-                <div className="flex items-center gap-2">
-                  <Link href={`/admin/projects/${project.slug}`} className="p-2 hover:bg-gray-50 rounded-lg text-gray-400 hover:text-brand-blue transition-colors">
-                    <Edit2 className="w-4 h-4" />
-                  </Link>
-                  <DeleteButton action={deleteProject.bind(null, project.id)} itemName={project.title} />
-                </div>
-              </div>
-              
-              <h3 className="text-lg font-bold font-cherith text-brand-blue mb-2 group-hover:text-brand-red transition-colors line-clamp-2">
-                {project.title}
-              </h3>
-              
-              <p className="text-gray-500 text-xs line-clamp-2 mb-6">
-                {project.description}
-              </p>
-
-              <div className="mt-auto pt-6 border-t border-gray-50 flex gap-2">
-                 <Link href={`/projects/${project.slug}`} target="_blank" className="flex-1 py-3 bg-gray-50 hover:bg-brand-blue hover:text-white text-brand-blue rounded-xl font-bold text-[10px] uppercase tracking-widest transition-all flex items-center justify-center gap-2">
-                    <Eye className="w-3.5 h-3.5" />
-                    Preview
-                 </Link>
-              </div>
-            </div>
-          </div>
-        ))}
-
-        {/* Add Card */}
-        <Link href="/admin/projects/new" className="border-2 border-dashed border-gray-100 rounded-[32px] p-8 flex flex-col items-center justify-center gap-4 hover:border-brand-red/30 hover:bg-brand-red/[0.02] transition-all group min-h-[350px]">
-           <div className="w-16 h-16 rounded-full bg-gray-50 flex items-center justify-center group-hover:scale-110 transition-transform">
-             <Plus className="w-8 h-8 text-gray-300 group-hover:text-brand-red transition-colors" />
-           </div>
-           <div className="text-center">
-             <span className="block text-sm font-bold text-gray-400 group-hover:text-brand-blue transition-colors">Add New Project</span>
-             <span className="block text-[10px] font-medium text-gray-400 mt-1 uppercase tracking-widest">Showcase your work</span>
-           </div>
-        </Link>
-      </div>
+        {visible.length === 0 ? (
+          <EmptyState
+            icon={Briefcase}
+            title={isFiltered ? "No projects match these filters" : "No projects yet"}
+            description={isFiltered ? "Change or clear the filters to see more." : "Add your first project to start the portfolio."}
+            action={!isFiltered && <ButtonLink href="/admin/projects/new"><Plus /> New project</ButtonLink>}
+          />
+        ) : (
+          <Table>
+            <thead>
+              <tr>
+                <Th>Project</Th>
+                <Th>Category</Th>
+                <Th>Client</Th>
+                <Th>Location</Th>
+                <Th>Year</Th>
+                <Th align="right">Actions</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((project) => (
+                <tr key={project.id} className="hover:bg-gray-50">
+                  <Td>
+                    <div className="flex items-center gap-3">
+                      <div className="relative h-10 w-14 flex-shrink-0 overflow-hidden rounded-md bg-gray-100">
+                        {project.image_url && (
+                          <Image
+                            src={project.image_url.startsWith("http") ? optimizeImage(project.image_url, 120) : project.image_url}
+                            alt=""
+                            fill
+                            sizes="56px"
+                            className="object-cover"
+                          />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <Link href={`/admin/projects/${project.slug}`} className="line-clamp-1 font-medium text-gray-900 hover:text-brand-blue">
+                          {project.title}
+                        </Link>
+                        {project.featured && (
+                          <span className="mt-0.5 inline-flex items-center gap-1 text-caption text-amber-700">
+                            <Star className="h-3 w-3 fill-current" /> Featured
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </Td>
+                  <Td>
+                    <Badge variant="blue">{project.category}</Badge>
+                  </Td>
+                  <Td className="max-w-48 truncate">{project.client || "—"}</Td>
+                  <Td className="max-w-40 truncate">{project.location || "—"}</Td>
+                  <Td className="tabular-nums">{project.year || "—"}</Td>
+                  <Td align="right">
+                    <div className="flex items-center justify-end gap-1">
+                      <Link href={`/projects/${project.slug}`} target="_blank" className={iconButtonClass()} aria-label={`View ${project.title} on site`} title="View on site">
+                        <Eye />
+                      </Link>
+                      <Link href={`/admin/projects/${project.slug}`} className={iconButtonClass()} aria-label={`Edit ${project.title}`} title="Edit">
+                        <Edit2 />
+                      </Link>
+                      <DeleteButton action={deleteProject.bind(null, project.id)} itemName={project.title} className={iconButtonClass("danger")} />
+                    </div>
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+      </Card>
     </div>
   );
 }

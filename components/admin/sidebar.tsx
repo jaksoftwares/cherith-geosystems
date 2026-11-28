@@ -3,58 +3,129 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import Image from "next/image";
-import { 
-  LayoutDashboard, 
-  Map, 
-  FileText, 
-  Briefcase, 
-  Settings, 
+import {
+  LayoutDashboard,
+  Map,
+  FileText,
+  Briefcase,
+  Settings,
   LogOut,
   Users,
   Globe,
   HardHat,
-  TrendingUp,
   Mail,
-  Zap,
   Quote,
   X,
-  MessageSquare
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { signOut } from "@/app/auth/actions";
+import { cn } from "@/lib/cn";
 
-const navigation = [
-  { 
-    title: "Overview", 
-    items: [
-      { name: "Dashboard", href: "/admin", icon: LayoutDashboard }
-    ] 
+type NavItem = { name: string; href: string; icon: React.ComponentType<{ className?: string }> };
+
+const navigation: { title: string; items: NavItem[] }[] = [
+  {
+    title: "Overview",
+    items: [{ name: "Dashboard", href: "/admin", icon: LayoutDashboard }],
   },
-  { 
-    title: "CMS Management", 
+  {
+    title: "CMS Management",
     items: [
       { name: "Services", href: "/admin/services", icon: Map },
       { name: "Projects", href: "/admin/projects", icon: Briefcase },
       { name: "Blog Posts", href: "/admin/blog", icon: FileText },
-    ] 
+    ],
   },
-  { 
-    title: "CRM / Leads", 
-    items: [
-      { name: "Inbox", href: "/admin/inbox", icon: Mail },
-    ] 
+  {
+    title: "CRM / Leads",
+    items: [{ name: "Inbox", href: "/admin/inbox", icon: Mail }],
   },
-  { 
-    title: "System & Content", 
+  {
+    title: "System & Content",
     items: [
       { name: "Site Settings", href: "/admin/settings", icon: Settings },
       { name: "Partners & Teams", href: "/admin/partners", icon: Users },
       { name: "Regional reach", href: "/admin/regional", icon: Globe },
       { name: "Testimonials", href: "/admin/testimonials", icon: Quote },
       { name: "Assets Inventory", href: "/admin/assets", icon: HardHat },
-    ] 
-  }
+    ],
+  },
 ];
+
+function isActive(pathname: string, href: string) {
+  return href === "/admin" ? pathname === "/admin" : pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function SidebarContent({ onClose, showClose }: { onClose?: () => void; showClose?: boolean }) {
+  const pathname = usePathname();
+
+  return (
+    <div className="flex h-full flex-col bg-brand-blue">
+      <div className="flex h-16 items-center justify-between px-5">
+        <Link href="/admin" onClick={onClose} className="flex items-center gap-3">
+          <span className="relative h-8 w-8 flex-shrink-0">
+            <Image src="/logos/4_cherith_monochrome_white.svg" alt="" fill className="object-contain" />
+          </span>
+          <span className="leading-tight">
+            <span className="block font-cherith text-body font-semibold tracking-wide text-white">CHERITH</span>
+            <span className="block text-caption text-white/60">Admin</span>
+          </span>
+        </Link>
+        {showClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close menu"
+            className="rounded-control p-1.5 text-white/60 hover:bg-white/10 hover:text-white"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        )}
+      </div>
+
+      <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4" aria-label="Admin">
+        {navigation.map((group) => (
+          <div key={group.title}>
+            <p className="mb-1.5 px-3 text-overline uppercase text-white/50">{group.title}</p>
+            <ul className="space-y-0.5">
+              {group.items.map((item) => {
+                const active = isActive(pathname, item.href);
+                return (
+                  <li key={item.href}>
+                    <Link
+                      href={item.href}
+                      onClick={onClose}
+                      aria-current={active ? "page" : undefined}
+                      className={cn(
+                        "flex h-9 items-center gap-3 rounded-control px-3 text-label transition-colors",
+                        active ? "bg-white/15 text-white" : "text-white/75 hover:bg-white/10 hover:text-white"
+                      )}
+                    >
+                      <item.icon className="h-4 w-4 flex-shrink-0" />
+                      {item.name}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </nav>
+
+      <div className="border-t border-white/10 p-3">
+        <form action={signOut}>
+          <button
+            type="submit"
+            className="flex h-9 w-full items-center gap-3 rounded-control px-3 text-label text-white/75 transition-colors hover:bg-white/10 hover:text-white"
+          >
+            <LogOut className="h-4 w-4" />
+            Sign out
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
 
 interface AdminSidebarProps {
   isOpen?: boolean;
@@ -63,107 +134,26 @@ interface AdminSidebarProps {
 }
 
 export function AdminSidebar({ isOpen, onClose, isMobile }: AdminSidebarProps) {
-  const pathname = usePathname();
-
-  const SidebarContent = () => (
-    <div className="flex flex-col h-full bg-brand-blue relative overflow-hidden">
-      {/* Abstract Background Element */}
-      <div className="absolute top-0 right-0 w-32 h-32 bg-brand-red opacity-[0.03] -mr-16 -mt-16 rounded-full blur-3xl"></div>
-      
-      {/* Brand Section */}
-      <div className="p-8 pb-10 relative z-10 flex items-center justify-between">
-        <Link href="/admin" onClick={onClose} className="flex items-center gap-4 group">
-          <div className="w-10 h-10 relative flex-shrink-0">
-              <Image 
-                src="/logos/4_cherith_monochrome_white.svg" 
-                alt="Cherith Logo" 
-                fill 
-                className="object-contain"
-              />
-          </div>
-          <div className="flex flex-col">
-            <span className="text-white font-bold font-cherith tracking-[0.1em] text-lg leading-tight group-hover:text-brand-red transition-colors">CHERITH</span>
-            <span className="text-brand-red font-semibold text-[10px] uppercase tracking-[0.2em] opacity-80">Management</span>
-          </div>
-        </Link>
-        {isMobile && (
-          <button onClick={onClose} className="p-2 text-white/50 hover:text-white transition-colors">
-            <X className="w-6 h-6" />
-          </button>
-        )}
-      </div>
-
-      {/* Navigation */}
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-8 scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent">
-        {navigation.map((group) => (
-          <div key={group.title} className="space-y-2">
-            <h3 className="px-4 text-[10px] font-semibold text-white/50 uppercase tracking-[0.2em] mb-4">
-              {group.title}
-            </h3>
-            <div className="space-y-1">
-              {group.items.map((item) => {
-                const isActive = item.href === '/admin' ? pathname === '/admin' : pathname.startsWith(item.href);
-                return (
-                  <Link
-                    key={item.name}
-                    href={item.href}
-                    onClick={onClose}
-                    className={`flex items-center justify-between px-4 py-3 rounded-xl transition-all duration-300 group ${
-                      isActive 
-                        ? "bg-brand-red text-white shadow-lg shadow-brand-red/20 translate-x-1" 
-                        : "text-white/90 hover:text-white hover:bg-white/5"
-                    }`}
-                  >
-                    <div className="flex items-center gap-3.5">
-                      <item.icon className={`w-4 h-4 ${isActive ? "text-white" : "group-hover:text-brand-red transition-colors"}`} />
-                      <span className="text-[14px] font-medium">{item.name}</span>
-                    </div>
-                    {isActive && (
-                      <motion.div 
-                        layoutId={isMobile ? "active-indicator-mobile" : "active-indicator"}
-                        className="w-1 h-5 bg-white rounded-full"
-                      />
-                    )}
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Footer / Auth */}
-      <div className="p-4 mt-auto border-t border-white/5">
-        <form action={signOut}>
-          <button type="submit" className="flex items-center gap-3.5 w-full px-4 py-4 text-gray-400 hover:text-white hover:bg-white/5 rounded-xl transition-all group">
-            <LogOut className="w-4 h-4 group-hover:text-brand-red transition-colors" />
-            <span className="text-[14px] font-medium">Sign Out</span>
-          </button>
-        </form>
-      </div>
-    </div>
-  );
-
   if (isMobile) {
     return (
       <AnimatePresence>
         {isOpen && (
           <>
-            <motion.div 
+            <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={onClose}
-              className="fixed inset-0 bg-brand-blue/60 backdrop-blur-sm z-[60] lg:hidden"
+              className="fixed inset-0 z-[60] bg-gray-900/40 lg:hidden"
             />
-            <motion.aside 
+            <motion.aside
               initial={{ x: "-100%" }}
               animate={{ x: 0 }}
               exit={{ x: "-100%" }}
-              transition={{ type: "spring", damping: 25, stiffness: 200 }}
-              className="fixed inset-y-0 left-0 w-72 z-[70] lg:hidden shadow-2xl"
+              transition={{ type: "tween", duration: 0.2 }}
+              className="fixed inset-y-0 left-0 z-[70] w-64 shadow-xl lg:hidden"
             >
-              <SidebarContent />
+              <SidebarContent onClose={onClose} showClose />
             </motion.aside>
           </>
         )}
@@ -172,7 +162,7 @@ export function AdminSidebar({ isOpen, onClose, isMobile }: AdminSidebarProps) {
   }
 
   return (
-    <aside className="hidden lg:flex w-72 bg-brand-blue h-screen flex-col sticky top-0 border-r border-white/5 shadow-2xl z-50 overflow-hidden">
+    <aside className="sticky top-0 z-50 hidden h-screen w-60 flex-shrink-0 lg:block">
       <SidebarContent />
     </aside>
   );

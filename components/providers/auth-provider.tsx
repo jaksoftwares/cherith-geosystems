@@ -1,9 +1,8 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { createContext, useContext } from "react";
 
-type Profile = {
+export type Profile = {
   id: string;
   full_name: string | null;
   email: string | null;
@@ -13,50 +12,24 @@ type Profile = {
 
 type AuthContextType = {
   profile: Profile | null;
+  /** Kept for compatibility; the profile is loaded on the server, so this is always false. */
   loading: boolean;
 };
 
 const AuthContext = createContext<AuthContextType>({
   profile: null,
-  loading: true,
+  loading: false,
 });
 
-export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [loading, setLoading] = useState(true);
-  const supabase = createClient();
-
-  useEffect(() => {
-    async function getProfile() {
-      try {
-        const { data: { user } } = await supabase.auth.getUser();
-        
-        if (user) {
-          const { data, error } = await supabase
-            .from("profiles")
-            .select("*")
-            .eq("id", user.id)
-            .single();
-
-          if (!error) {
-            setProfile(data);
-          }
-        }
-      } catch (error) {
-        console.error("Error fetching profile:", error);
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    getProfile();
-  }, [supabase]);
-
-  return (
-    <AuthContext.Provider value={{ profile, loading }}>
-      {children}
-    </AuthContext.Provider>
-  );
+/** Provides the signed-in admin's profile, fetched once by the server layout. */
+export function AuthProvider({
+  children,
+  initialProfile,
+}: {
+  children: React.ReactNode;
+  initialProfile: Profile | null;
+}) {
+  return <AuthContext.Provider value={{ profile: initialProfile, loading: false }}>{children}</AuthContext.Provider>;
 }
 
 export const useAuth = () => useContext(AuthContext);

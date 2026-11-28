@@ -3,21 +3,56 @@
 import { useState, useEffect } from "react";
 import { getUnreadNotifications, Notification } from "@/lib/api/notifications";
 import { formatDistanceToNow } from "date-fns";
-import { 
-  Bell, 
-  Search, 
-  ChevronDown,
-  LogOut,
-  User,
-  Clock,
-  Mail,
-  Menu
-} from "lucide-react";
+import { Bell, ChevronDown, ChevronRight, LogOut, Menu } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/components/providers/auth-provider";
 import { signOut } from "@/app/auth/actions";
-import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
+import { cn } from "@/lib/cn";
+
+const SEGMENT_LABELS: Record<string, string> = {
+  admin: "Dashboard",
+  blog: "Blog",
+  services: "Services",
+  projects: "Projects",
+  inbox: "Inbox",
+  settings: "Site settings",
+  partners: "Partners & teams",
+  regional: "Regional reach",
+  testimonials: "Testimonials",
+  assets: "Assets inventory",
+  new: "New",
+  edit: "Edit",
+};
+
+/** Builds readable breadcrumbs; IDs and slugs collapse into a single "Edit" crumb. */
+function buildBreadcrumbs(pathname: string) {
+  const segments = pathname.split("/").filter(Boolean);
+  const crumbs: { href: string; label: string }[] = [];
+
+  segments.forEach((segment, index) => {
+    const href = `/${segments.slice(0, index + 1).join("/")}`;
+    const known = SEGMENT_LABELS[segment];
+    if (known) {
+      if (segment === "edit" && crumbs.at(-1)?.label === "Edit") return;
+      crumbs.push({ href, label: known });
+    } else if (crumbs.at(-1)?.label !== "Edit") {
+      // An id or slug: the page itself is the edit screen for that item.
+      crumbs.push({ href, label: "Edit" });
+    }
+  });
+
+  return crumbs;
+}
+
+function getInitials(name: string) {
+  return name
+    .split(" ")
+    .map((n) => n[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2);
+}
 
 export function AdminTopbar({ onMenuClick }: { onMenuClick: () => void }) {
   const pathname = usePathname();
@@ -26,185 +61,148 @@ export function AdminTopbar({ onMenuClick }: { onMenuClick: () => void }) {
   const [showNotifications, setShowNotifications] = useState(false);
   const [notifications, setNotifications] = useState<Notification[]>([]);
 
+  // Refresh on first load, and when entering or leaving the inbox (where leads get read).
+  const onInbox = pathname.startsWith("/admin/inbox");
   useEffect(() => {
     getUnreadNotifications().then(setNotifications).catch(console.error);
-  }, [pathname]); // Refresh notifications when route changes
-  
-  const getInitials = (name: string) => {
-    return name
-      .split(' ')
-      .map(n => n[0])
-      .join('')
-      .toUpperCase()
-      .slice(0, 2);
-  };
+  }, [onInbox]);
 
-  const segments = pathname.split("/").filter(Boolean);
-  const breadcrumbs = segments.map((segment, index) => {
-    const href = `/${segments.slice(0, index + 1).join('/')}`;
-    const label = segment.charAt(0).toUpperCase() + segment.slice(1).replace(/-/g, " ");
-    return { href, label };
-  });
-
-  // Dynamic styling based on notification type
-  const getNotificationIcon = (type: string) => {
-    switch (type) {
-      case "General Inquiry": return { icon: Mail, color: "text-brand-red bg-brand-red/10" };
-      case "Survey Request": return { icon: Search, color: "text-brand-blue bg-brand-blue/10" };
-      case "Quote Request": return { icon: Clock, color: "text-emerald-500 bg-emerald-50" };
-      case "Consultation": return { icon: User, color: "text-purple-500 bg-purple-50" };
-      default: return { icon: Bell, color: "text-gray-500 bg-gray-100" };
-    }
-  };
+  const breadcrumbs = buildBreadcrumbs(pathname);
 
   return (
-    <header className="h-24 bg-white border-b border-gray-100 flex items-center justify-between px-4 md:px-8 sticky top-0 z-40">
-      {/* Search / Breadcrumbs / Mobile Menu */}
-      <div className="flex items-center gap-4 lg:gap-10">
-        <button 
+    <header className="sticky top-0 z-40 flex h-16 items-center justify-between gap-4 border-b border-gray-200 bg-white px-4 md:px-6">
+      <div className="flex min-w-0 items-center gap-3">
+        <button
+          type="button"
           onClick={onMenuClick}
-          className="lg:hidden w-12 h-12 flex items-center justify-center bg-white border border-gray-100 text-brand-blue rounded-2xl shadow-sm hover:shadow-md transition-all active:scale-95"
+          aria-label="Open menu"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-control border border-gray-200 text-gray-700 hover:bg-gray-50 lg:hidden"
         >
-          <Menu className="w-6 h-6" />
+          <Menu className="h-5 w-5" />
         </button>
 
-        <div className="hidden md:flex items-center gap-2 text-sm">
+        <nav aria-label="Breadcrumb" className="hidden min-w-0 items-center gap-1.5 text-label md:flex">
           {breadcrumbs.map((item, idx) => {
             const isLast = idx === breadcrumbs.length - 1;
             return (
-              <div key={idx} className="flex items-center gap-2">
+              <span key={item.href} className="flex min-w-0 items-center gap-1.5">
                 {isLast ? (
-                  <span className="font-semibold text-brand-blue">
+                  <span className="truncate text-gray-900" aria-current="page">
                     {item.label}
                   </span>
                 ) : (
-                  <Link href={item.href} className="font-semibold text-gray-500 hover:text-brand-red transition-colors">
+                  <Link href={item.href} className="truncate text-gray-500 hover:text-brand-blue">
                     {item.label}
                   </Link>
                 )}
-                {!isLast && (
-                  <span className="text-gray-300">/</span>
-                )}
-              </div>
+                {!isLast && <ChevronRight className="h-3.5 w-3.5 flex-shrink-0 text-gray-300" />}
+              </span>
             );
           })}
-        </div>
+        </nav>
       </div>
 
-      {/* Actions */}
-      <div className="flex items-center gap-6">
+      <div className="flex items-center gap-2">
         {/* Notifications */}
         <div className="relative">
-          <button 
+          <button
+            type="button"
             onClick={() => setShowNotifications(!showNotifications)}
-            className={`relative w-12 h-12 flex items-center justify-center transition-all rounded-2xl ${
-              showNotifications ? "bg-brand-red text-white shadow-lg shadow-brand-red/20" : "text-gray-400 hover:text-brand-blue hover:bg-zinc-50"
-            }`}
+            aria-label={notifications.length ? `${notifications.length} unread leads` : "No unread leads"}
+            aria-expanded={showNotifications}
+            className={cn(
+              "relative inline-flex h-9 w-9 items-center justify-center rounded-control transition-colors",
+              showNotifications ? "bg-gray-100 text-gray-900" : "text-gray-500 hover:bg-gray-100 hover:text-gray-900"
+            )}
           >
-            <Bell className="w-5 h-5" />
-            {notifications.length > 0 && <span className="absolute top-3 right-3 w-2.5 h-2.5 bg-brand-red rounded-full border-2 border-white"></span>}
+            <Bell className="h-5 w-5" />
+            {notifications.length > 0 && (
+              <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-brand-red ring-2 ring-white" />
+            )}
           </button>
 
-          <AnimatePresence>
-            {showNotifications && (
-              <>
-                <div className="fixed inset-0 z-0" onClick={() => setShowNotifications(false)} />
-                <motion.div 
-                  initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                  className="absolute right-0 mt-3 w-80 bg-white rounded-[2rem] shadow-2xl border border-gray-100 overflow-hidden z-10"
+          {showNotifications && (
+            <>
+              <div className="fixed inset-0 z-0" onClick={() => setShowNotifications(false)} />
+              <div className="absolute right-0 z-10 mt-2 w-80 overflow-hidden rounded-card border border-gray-200 bg-white shadow-lg">
+                <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
+                  <p className="text-section-title text-gray-900">Unread leads</p>
+                  {notifications.length > 0 && <span className="text-caption text-gray-500">{notifications.length}</span>}
+                </div>
+                <div className="max-h-80 divide-y divide-gray-100 overflow-y-auto">
+                  {notifications.length === 0 ? (
+                    <p className="px-4 py-8 text-center text-caption text-gray-500">You&apos;re all caught up.</p>
+                  ) : (
+                    notifications.map((notif) => (
+                      <Link
+                        href="/admin/inbox"
+                        key={`${notif.type}-${notif.id}`}
+                        onClick={() => setShowNotifications(false)}
+                        className="block px-4 py-3 hover:bg-gray-50"
+                      >
+                        <p className="text-body text-gray-900">{notif.title}</p>
+                        <p className="mt-0.5 text-caption text-gray-500">
+                          {notif.type} · {formatDistanceToNow(new Date(notif.created_at), { addSuffix: true })}
+                        </p>
+                      </Link>
+                    ))
+                  )}
+                </div>
+                <Link
+                  href="/admin/inbox"
+                  onClick={() => setShowNotifications(false)}
+                  className="block border-t border-gray-100 px-4 py-2.5 text-center text-label text-brand-blue hover:bg-gray-50"
                 >
-                  <div className="p-6 border-b border-gray-50 flex items-center justify-between">
-                    <h3 className="font-bold font-cherith text-brand-blue">Notifications</h3>
-                    {notifications.length > 0 && (
-                      <span className="text-[10px] font-bold text-brand-red uppercase tracking-widest">{notifications.length} New</span>
-                    )}
-                  </div>
-                  <div className="divide-y divide-gray-50 max-h-[350px] overflow-y-auto">
-                    {notifications.length === 0 ? (
-                       <div className="p-8 text-center text-xs font-bold text-gray-400">You're all caught up!</div>
-                    ) : (
-                      notifications.map((notif) => {
-                        const style = getNotificationIcon(notif.type);
-                        const Icon = style.icon;
-                        return (
-                          <Link href="/admin/inbox" key={notif.id} onClick={() => setShowNotifications(false)} className="p-4 hover:bg-zinc-50 transition-colors flex items-start gap-4 cursor-pointer">
-                            <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${style.color}`}>
-                              <Icon className="w-4 h-4" />
-                            </div>
-                            <div>
-                              <p className="text-xs font-semibold text-brand-blue">{notif.title}</p>
-                              <p className="text-[10px] text-gray-400 font-medium mt-1">{formatDistanceToNow(new Date(notif.created_at), { addSuffix: true })}</p>
-                            </div>
-                          </Link>
-                        );
-                      })
-                    )}
-                  </div>
-                  <Link 
-                    href="/admin/inbox"
-                    onClick={() => setShowNotifications(false)}
-                    className="block w-full py-4 text-[10px] font-bold text-brand-blue uppercase tracking-widest bg-zinc-50 hover:bg-gray-100 transition-colors text-center"
-                  >
-                    View All Inquiries →
-                  </Link>
-                </motion.div>
-              </>
-            )}
-          </AnimatePresence>
+                  Open Inbox
+                </Link>
+              </div>
+            </>
+          )}
         </div>
 
-        <div className="h-8 w-px bg-gray-100 mx-1"></div>
+        <div className="mx-1 h-6 w-px bg-gray-200" />
 
-        {/* User Profile */}
+        {/* User menu */}
         <div className="relative">
-          <button 
+          <button
+            type="button"
             onClick={() => setShowUserMenu(!showUserMenu)}
-            className={`flex items-center gap-3 pl-3 pr-2 py-2 rounded-2xl transition-all group ${
-              showUserMenu ? "bg-zinc-100 shadow-inner" : "hover:bg-zinc-50"
-            }`}
+            aria-expanded={showUserMenu}
+            className={cn(
+              "flex items-center gap-2.5 rounded-control py-1 pl-1 pr-2 transition-colors",
+              showUserMenu ? "bg-gray-100" : "hover:bg-gray-100"
+            )}
           >
-            <div className="flex flex-col items-end hidden sm:flex">
-              <span className="text-xs font-semibold text-brand-blue leading-tight">
-                {profile?.full_name || "Admin User"}
-              </span>
-              <span className="text-[10px] font-semibold text-gray-500 uppercase tracking-widest">
-                {profile?.role || "Administrator"}
-              </span>
-            </div>
-            <div className="w-10 h-10 rounded-xl bg-brand-blue text-white flex items-center justify-center font-bold text-sm shadow-lg shadow-brand-blue/20">
-              {profile?.full_name ? getInitials(profile.full_name) : "AU"}
-            </div>
-            <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform duration-300 ${showUserMenu ? "rotate-180 text-brand-blue" : ""}`} />
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-blue text-caption font-semibold text-white">
+              {profile?.full_name ? getInitials(profile.full_name) : "A"}
+            </span>
+            <span className="hidden text-left sm:block">
+              <span className="block text-label text-gray-900">{profile?.full_name || "Admin"}</span>
+              <span className="block text-caption capitalize text-gray-500">{profile?.role || "admin"}</span>
+            </span>
+            <ChevronDown className={cn("h-4 w-4 text-gray-400 transition-transform", showUserMenu && "rotate-180")} />
           </button>
 
-          <AnimatePresence>
-            {showUserMenu && (
-              <>
-                <div className="fixed inset-0 z-0" onClick={() => setShowUserMenu(false)} />
-                <motion.div 
-                  initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                  className="absolute right-0 mt-3 w-64 bg-white rounded-[2rem] shadow-2xl border border-gray-100 overflow-hidden z-10"
-                >
-                  <div className="p-6 border-b border-gray-50 bg-zinc-50">
-                    <p className="text-xs font-bold text-brand-blue">{profile?.full_name}</p>
-                    <p className="text-[10px] font-medium text-gray-400">{profile?.email}</p>
-                  </div>
-                  <div className="p-2">
-                    <form action={signOut}>
-                      <button type="submit" className="w-full flex items-center gap-3 px-4 py-3 text-brand-red hover:bg-brand-red/5 rounded-xl transition-all text-xs font-bold uppercase tracking-widest">
-                        <LogOut className="w-4 h-4" />
-                        Sign Out
-                      </button>
-                    </form>
-                  </div>
-                </motion.div>
-              </>
-            )}
-          </AnimatePresence>
+          {showUserMenu && (
+            <>
+              <div className="fixed inset-0 z-0" onClick={() => setShowUserMenu(false)} />
+              <div className="absolute right-0 z-10 mt-2 w-60 overflow-hidden rounded-card border border-gray-200 bg-white shadow-lg">
+                <div className="border-b border-gray-100 px-4 py-3">
+                  <p className="text-label text-gray-900">{profile?.full_name || "Admin"}</p>
+                  <p className="truncate text-caption text-gray-500">{profile?.email}</p>
+                </div>
+                <form action={signOut} className="p-1">
+                  <button
+                    type="submit"
+                    className="flex h-9 w-full items-center gap-2.5 rounded-control px-3 text-label text-gray-700 hover:bg-gray-100"
+                  >
+                    <LogOut className="h-4 w-4" />
+                    Sign out
+                  </button>
+                </form>
+              </div>
+            </>
+          )}
         </div>
       </div>
     </header>

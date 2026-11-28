@@ -3,6 +3,7 @@ import { formatDistanceToNow, subDays } from "date-fns";
 import { ArrowRight, FileText, Mail, Briefcase, Map } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { StatsCard } from "@/components/admin/stats-card";
+import { Badge, ButtonLink, Card, EmptyState, LEAD_STATUS_VARIANT, PageHeader } from "@/components/admin/ui";
 
 const LEAD_TABLES = [
   { table: "contacts", type: "General Inquiry" },
@@ -19,11 +20,6 @@ type RecentLead = {
   created_at: string;
 };
 
-const STATUS_STYLES: Record<string, string> = {
-  New: "bg-brand-red text-white",
-  Processing: "bg-brand-blue text-white",
-  Resolved: "bg-emerald-500 text-white",
-};
 
 async function getDashboardData() {
   const supabase = await createClient();
@@ -99,97 +95,73 @@ export default async function AdminDashboard() {
   const data = await getDashboardData();
 
   return (
-    <div className="space-y-10 pb-12">
-      <div>
-        <h1 className="text-3xl md:text-4xl font-bold font-cherith text-brand-blue mb-2">
-          Welcome{data.firstName ? `, ${data.firstName}` : ""}
-        </h1>
-        <p className="text-gray-500 text-sm">
-          {data.unreadLeads > 0
-            ? `You have ${data.unreadLeads} unread ${data.unreadLeads === 1 ? "lead" : "leads"} waiting in the Inbox.`
-            : "No unread leads. You're all caught up."}
-        </p>
+    <div className="space-y-6">
+      <PageHeader
+        title={data.firstName ? `Welcome, ${data.firstName}` : "Dashboard"}
+        description={
+          data.unreadLeads > 0
+            ? `${data.unreadLeads} unread ${data.unreadLeads === 1 ? "lead is" : "leads are"} waiting in the Inbox.`
+            : "No unread leads. You're all caught up."
+        }
+      />
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatsCard label="Unread leads" value={data.unreadLeads} href="/admin/inbox" emphasis={data.unreadLeads > 0} />
+        <StatsCard label="Leads in last 7 days" value={data.leadsThisWeek} href="/admin/inbox" />
+        <StatsCard label="Published posts" value={data.publishedPosts} href="/admin/blog?status=published" />
+        <StatsCard label="Draft posts" value={data.draftPosts} href="/admin/blog?status=draft" />
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        <StatsCard label="Unread leads" value={data.unreadLeads} color="red" />
-        <StatsCard label="Leads in last 7 days" value={data.leadsThisWeek} color="blue" />
-        <StatsCard label="Published posts" value={data.publishedPosts} color="green" />
-        <StatsCard label="Draft posts" value={data.draftPosts} color="orange" />
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        <div className="lg:col-span-8">
-          <div className="bg-white rounded-[2.5rem] border border-gray-100 shadow-sm overflow-hidden flex flex-col h-full">
-            <div className="p-8 border-b border-gray-50 flex items-center justify-between">
-              <h3 className="text-2xl font-bold font-cherith text-brand-blue">Recent leads</h3>
-              <Link href="/admin/inbox" className="text-xs font-semibold text-brand-red hover:underline flex items-center gap-2 group">
-                Open Inbox <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-              </Link>
-            </div>
-
-            {data.recentLeads.length === 0 ? (
-              <p className="p-10 text-center text-sm text-gray-400">No leads yet. New enquiries from the website will appear here.</p>
-            ) : (
-              <ul className="divide-y divide-gray-50">
-                {data.recentLeads.map((lead) => (
-                  <li key={`${lead.type}-${lead.id}`}>
-                    <Link href="/admin/inbox" className="p-6 hover:bg-gray-50/50 transition-colors flex items-center justify-between gap-4">
-                      <div className="flex items-center gap-4 min-w-0">
-                        <div className="w-10 h-10 rounded-xl flex-shrink-0 flex items-center justify-center font-bold text-xs bg-brand-blue/5 text-brand-blue">
-                          {(lead.name || "?")
-                            .split(" ")
-                            .map((n) => n[0])
-                            .join("")
-                            .slice(0, 2)
-                            .toUpperCase()}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-brand-blue truncate">{lead.name}</p>
-                          <p className="text-xs text-gray-500">
-                            {lead.type} · {formatDistanceToNow(new Date(lead.created_at), { addSuffix: true })}
-                          </p>
-                        </div>
-                      </div>
-                      <span
-                        className={`px-3 py-1 rounded-full text-[11px] font-semibold flex-shrink-0 ${
-                          STATUS_STYLES[lead.status] ?? "bg-gray-100 text-gray-600"
-                        }`}
-                      >
-                        {lead.status}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </div>
-
-        <div className="lg:col-span-4">
-          <div className="bg-white rounded-[2.5rem] p-8 border border-gray-100 shadow-sm">
-            <h3 className="text-xl font-bold font-cherith text-brand-blue mb-6">Quick actions</h3>
-            <div className="flex flex-col gap-3">
-              {[
-                { href: "/admin/inbox", label: "Answer leads", icon: Mail },
-                { href: "/admin/blog/new", label: "Write a blog post", icon: FileText },
-                { href: "/admin/projects/new", label: `Add a project (${data.projectCount} live)`, icon: Briefcase },
-                { href: "/admin/services", label: "Edit services", icon: Map },
-              ].map((action) => (
-                <Link
-                  key={action.href}
-                  href={action.href}
-                  className="p-4 bg-zinc-50 hover:bg-brand-blue hover:text-white rounded-2xl border border-gray-100 transition-colors flex items-center gap-4 group text-sm font-medium"
-                >
-                  <span className="w-9 h-9 rounded-xl bg-white flex items-center justify-center text-brand-blue group-hover:bg-white/10 group-hover:text-white transition-colors">
-                    <action.icon className="w-4 h-4" />
-                  </span>
-                  {action.label}
-                </Link>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <Card
+          className="lg:col-span-2"
+          bodyClassName="p-0"
+          title="Recent leads"
+          actions={
+            <ButtonLink href="/admin/inbox" variant="ghost" size="sm">
+              Open Inbox <ArrowRight />
+            </ButtonLink>
+          }
+        >
+          {data.recentLeads.length === 0 ? (
+            <EmptyState icon={Mail} title="No leads yet" description="New enquiries from the website will appear here." />
+          ) : (
+            <ul className="divide-y divide-gray-100">
+              {data.recentLeads.map((lead) => (
+                <li key={`${lead.type}-${lead.id}`}>
+                  <Link href="/admin/inbox" className="flex items-center justify-between gap-4 px-5 py-3 hover:bg-gray-50">
+                    <div className="min-w-0">
+                      <p className="truncate text-body font-medium text-gray-900">{lead.name}</p>
+                      <p className="text-caption text-gray-500">
+                        {lead.type} · {formatDistanceToNow(new Date(lead.created_at), { addSuffix: true })}
+                      </p>
+                    </div>
+                    <Badge variant={LEAD_STATUS_VARIANT[lead.status] ?? "gray"}>{lead.status}</Badge>
+                  </Link>
+                </li>
               ))}
-            </div>
-          </div>
-        </div>
+            </ul>
+          )}
+        </Card>
+
+        <Card title="Quick actions" bodyClassName="p-2">
+          <ul>
+            {[
+              { href: "/admin/inbox", label: "Answer leads", icon: Mail },
+              { href: "/admin/blog/new", label: "Write a blog post", icon: FileText },
+              { href: "/admin/projects/new", label: "Add a project", hint: `${data.projectCount} in portfolio`, icon: Briefcase },
+              { href: "/admin/services", label: "Edit services", icon: Map },
+            ].map((action) => (
+              <li key={action.href}>
+                <Link href={action.href} className="flex items-center gap-3 rounded-control px-3 py-2.5 text-body text-gray-700 hover:bg-gray-50 hover:text-gray-900">
+                  <action.icon className="h-4 w-4 text-gray-400" />
+                  <span className="flex-1">{action.label}</span>
+                  {action.hint && <span className="text-caption text-gray-400">{action.hint}</span>}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Card>
       </div>
     </div>
   );

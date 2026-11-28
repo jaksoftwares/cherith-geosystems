@@ -1,4 +1,6 @@
-import { AdminSectionHeader, AdminBadge } from "@/components/admin/ui";
+import { PageHeader } from "@/components/admin/ui";
+
+export const metadata = { title: "Inbox | Cherith Admin" };
 import { createClient } from "@/lib/supabase/server";
 import { InboxView } from "@/components/admin/inbox-view";
 import { NormalizedMessage } from "./types";
@@ -51,22 +53,15 @@ export default async function InboxPage() {
   const newLeadsCount = allLeads.filter(l => l.status === 'New').length;
   
   return (
-    <div className="space-y-6 h-[calc(100vh-140px)] flex flex-col">
-      <AdminSectionHeader 
-        title="Inbox" 
-        description="Monitor and process inbound inquiries from potential clients and partners."
-        actions={
-          <div className="flex gap-2">
-            {newLeadsCount > 0 ? (
-              <AdminBadge variant="red" className="px-4 py-2 font-bold animate-pulse">{newLeadsCount} Unread</AdminBadge>
-            ) : (
-              <AdminBadge variant="gray" className="px-4 py-2 font-bold text-gray-500">Inbox Zero</AdminBadge>
-            )}
-          </div>
+    <div>
+      <PageHeader
+        title="Inbox"
+        description={
+          newLeadsCount > 0
+            ? `${newLeadsCount} unread ${newLeadsCount === 1 ? "inquiry" : "inquiries"} from the website's forms.`
+            : "Inquiries from the website's forms. Nothing unread."
         }
       />
-
-      {/* Leads Inbox View */}
       <InboxView leads={allLeads} />
     </div>
   );
