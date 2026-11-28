@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { getUnreadNotifications, Notification } from "@/lib/api/notifications";
 import { formatDistanceToNow } from "date-fns";
-import { Bell, ChevronDown, ChevronRight, LogOut, Menu } from "lucide-react";
+import { Bell, ChevronDown, ChevronRight, LogOut, Menu, UserCircle } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/components/providers/auth-provider";
 import { signOut } from "@/app/auth/actions";
@@ -23,6 +23,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   assets: "Assets inventory",
   new: "New",
   edit: "Edit",
+  account: "My account",
 };
 
 /** Builds readable breadcrumbs; IDs and slugs collapse into a single "Edit" crumb. */
@@ -190,6 +191,16 @@ export function AdminTopbar({ onMenuClick }: { onMenuClick: () => void }) {
                 <div className="border-b border-gray-100 px-4 py-3">
                   <p className="text-label text-gray-900">{profile?.full_name || "Admin"}</p>
                   <p className="truncate text-caption text-gray-500">{profile?.email}</p>
+                </div>
+                <div className="border-b border-gray-100 p-1">
+                  <Link
+                    href="/admin/account"
+                    onClick={() => setShowUserMenu(false)}
+                    className="flex h-9 w-full items-center gap-2.5 rounded-control px-3 text-label text-gray-700 hover:bg-gray-100"
+                  >
+                    <UserCircle className="h-4 w-4" />
+                    My account
+                  </Link>
                 </div>
                 <form action={signOut} className="p-1">
                   <button

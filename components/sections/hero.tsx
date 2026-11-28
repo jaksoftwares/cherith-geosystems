@@ -29,7 +29,7 @@ const heroImages = [
   }
 ];
 
-export function Hero() {
+export function Hero({ stats }: { stats?: { experienceYears: number; counties: number; projects: number } }) {
   const [currentImage, setCurrentImage] = useState(0);
 
   useEffect(() => {
@@ -143,15 +143,15 @@ export function Hero() {
             className="grid grid-cols-3 gap-4 md:gap-10 mt-8 md:mt-10 pt-6 md:pt-8 border-t border-white/10 max-w-2xl"
           >
             <div className="group cursor-default">
-              <p className="text-xl sm:text-2xl md:text-3xl font-bold text-white font-cherith group-hover:text-brand-red transition-colors">19+</p>
+              <p className="text-xl sm:text-2xl md:text-3xl font-bold text-white font-cherith group-hover:text-brand-red transition-colors">{stats?.experienceYears ?? 19}+</p>
               <p className="text-[9px] sm:text-[10px] md:text-xs text-gray-400 font-medium uppercase tracking-wider mt-1">Experience</p>
             </div>
             <div className="group cursor-default">
-              <p className="text-xl sm:text-2xl md:text-3xl font-bold text-white font-cherith group-hover:text-brand-red transition-colors">47</p>
+              <p className="text-xl sm:text-2xl md:text-3xl font-bold text-white font-cherith group-hover:text-brand-red transition-colors">{stats?.counties ?? 47}</p>
               <p className="text-[9px] sm:text-[10px] md:text-xs text-gray-400 font-medium uppercase tracking-wider mt-1">Counties</p>
             </div>
             <div className="group cursor-default">
-              <p className="text-xl sm:text-2xl md:text-3xl font-bold text-white font-cherith group-hover:text-brand-red transition-colors">400+</p>
+              <p className="text-xl sm:text-2xl md:text-3xl font-bold text-white font-cherith group-hover:text-brand-red transition-colors">{stats?.projects ?? 400}+</p>
               <p className="text-[9px] sm:text-[10px] md:text-xs text-gray-400 font-medium uppercase tracking-wider mt-1">Projects</p>
             </div>
           </motion.div>

@@ -4,13 +4,15 @@ import { ContactSection } from "@/components/sections/contact/contact-section";
 import { CTA } from "@/components/sections/cta";
 import { JsonLd } from "@/components/json-ld";
 import type { LocalBusiness, WithContext } from "schema-dts";
+import { getSiteSettings } from "@/lib/api/site-content";
 
 export const metadata: Metadata = {
   title: "Contact Land Surveyors in Nairobi, Kenya | Cherith GeoSystems",
   description: "Connect with Cherith GeoSystems for industry-leading cadastral mapping, geospatial analysis, drone surveys, and structural verification across East Africa.",
 };
 
-export default function ContactPage() {
+export default async function ContactPage() {
+  const settings = await getSiteSettings();
   const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://cherith.co.ke";
   
   const localBusinessSchema: WithContext<LocalBusiness> = {
@@ -18,12 +20,12 @@ export default function ContactPage() {
     "@type": "LocalBusiness",
     name: "Cherith GeoSystems",
     image: `${baseUrl}/icon.png`,
-    telephone: "+254 790 034 580",
-    email: "info@cherith.co.ke",
+    telephone: settings.office_phone,
+    email: settings.office_email,
     url: baseUrl,
     address: {
       "@type": "PostalAddress",
-      streetAddress: "Olympic House, 1st Floor, Room 104",
+      streetAddress: settings.address_line,
       addressLocality: "Nairobi",
       addressCountry: "KE"
     },
@@ -53,7 +55,7 @@ export default function ContactPage() {
     <main className="flex flex-col min-h-screen bg-gray-50">
       <JsonLd schema={localBusinessSchema} />
       <ContactHero />
-      <ContactSection />
+      <ContactSection contact={settings} />
       <CTA />
     </main>
   );

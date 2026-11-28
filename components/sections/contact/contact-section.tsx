@@ -10,8 +10,11 @@ import {
 type FormType = "inquiry" | "survey" | "quote" | "consultation";
 
 import { submitLead } from "@/app/(marketing)/actions/leads";
+import type { SiteSettings } from "@/lib/site-settings";
 
-export function ContactSection() {
+type ContactDetails = Pick<SiteSettings, "address_line" | "address_area" | "office_phone" | "office_email" | "office_hours">;
+
+export function ContactSection({ contact }: { contact: ContactDetails }) {
   const [formType, setFormType] = useState<FormType>("inquiry");
   const [formStatus, setFormStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -36,19 +39,19 @@ export function ContactSection() {
     {
       icon: Building2,
       label: "Headquarters",
-      value: "Olympic House, 1st Floor, Room 104",
-      desc: "P.O. Box 1968-00200, Nairobi, Kenya",
+      value: contact.address_line,
+      desc: contact.address_area,
     },
     {
       icon: Phone,
       label: "Direct Line",
-      value: "+254 790 034 580",
-      desc: "Mon-Sat from 8am to 5pm EAT",
+      value: contact.office_phone,
+      desc: contact.office_hours,
     },
     {
       icon: Mail,
       label: "Email Support",
-      value: "info@cherith.co.ke",
+      value: contact.office_email,
       desc: "Contact us anytime",
     },
     {

@@ -3,8 +3,10 @@
 import { motion } from "framer-motion";
 import Image from "next/image";
 
-export function AboutLeadership() {
-  const leaders = [
+type Leader = { name: string; role: string; qualifications: string[]; memberships: string; image: string };
+
+export function AboutLeadership({ items }: { items?: Leader[] | null }) {
+  const defaultLeaders: Leader[] = [
     {
       name: "Okusimba George Omusotsi",
       role: "Director",
@@ -27,6 +29,7 @@ export function AboutLeadership() {
       image: "https://ui-avatars.com/api/?name=Ilavonga+Amos+Shibutse&background=E31B23&color=fff&size=512"
     }
   ];
+  const leaders = items ?? defaultLeaders;
 
   return (
     <section className="py-12 md:py-16 bg-white relative">

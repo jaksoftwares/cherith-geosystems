@@ -14,18 +14,20 @@ import { Projects } from "@/components/sections/projects";
 import { Testimonials } from "@/components/sections/testimonials";
 import { LatestUpdates } from "@/components/sections/latest-updates";
 import { CTA } from "@/components/sections/cta";
+import { getPartners, getSiteSettings, getTestimonials } from "@/lib/api/site-content";
 
-export default function Home() {
+export default async function Home() {
+  const [settings, partners, testimonials] = await Promise.all([getSiteSettings(), getPartners(), getTestimonials()]);
   return (
     <div className="flex flex-col w-full bg-zinc-50 font-sans">
-      <Hero />
+      <Hero stats={{ experienceYears: settings.experience_years, counties: settings.counties_covered, projects: settings.projects_completed }} />
       <AboutSnapshot />
       <Services />
       <Features />
       <Projects />
-      <Testimonials />
+      <Testimonials items={testimonials} />
       <LatestUpdates />
-      <Partners />
+      <Partners items={partners} />
       <CTA />
     </div>
   );

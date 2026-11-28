@@ -2,6 +2,7 @@ import { Metadata } from "next";
 import { Globe2, MapPin, CheckCircle2, Building2, Briefcase } from "lucide-react";
 import Image from "next/image";
 import { CTA } from "@/components/sections/cta";
+import { getRegionalExperience } from "@/lib/api/site-content";
 
 export const metadata: Metadata = {
   title: "Experience Beyond the Horizon | Cherith GeoSystems",
@@ -53,7 +54,8 @@ const regionalEscperience = [
   }
 ];
 
-export default function ExperiencePage() {
+export default async function ExperiencePage() {
+  const regions = (await getRegionalExperience()) ?? regionalEscperience;
   return (
     <main className="flex flex-col min-h-screen bg-zinc-50">
       {/* Hero Section */}
@@ -119,7 +121,7 @@ export default function ExperiencePage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8">
-            {regionalEscperience.map((exp, idx) => (
+            {regions.map((exp, idx) => (
               <div 
                 key={idx} 
                 className="group bg-white p-6 md:p-8 rounded-3xl shadow-sm hover:shadow-xl transition-all duration-500 border border-gray-100 flex flex-col h-full"

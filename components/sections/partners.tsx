@@ -2,7 +2,7 @@
 
 import { motion } from "framer-motion";
 
-const partners = [
+const DEFAULT_PARTNERS = [
   { name: "United Nations", subtitle: " Partner" },
   { name: "UNHCR", subtitle: "Regional GIS Support" },
   { name: "IGAD", subtitle: "Cross-border Surveys" },
@@ -14,7 +14,8 @@ const partners = [
   { name: "Isiolo County", subtitle: "Cadastral Development" },
 ];
 
-export function Partners() {
+export function Partners({ items }: { items?: { name: string; subtitle: string }[] | null }) {
+  const partners = items ?? DEFAULT_PARTNERS;
   // Duplicating the list to ensure the marquee is full
   const duplicatedPartners = [...partners, ...partners, ...partners];
 

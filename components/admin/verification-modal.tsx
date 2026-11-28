@@ -79,7 +79,7 @@ export function VerificationModal({ isOpen, onClose, email }: VerificationModalP
               <h2 className="text-2xl font-extrabold font-cherith text-brand-blue mb-4">Check Your Inbox</h2>
               
               <p className="text-gray-500 text-sm leading-relaxed mb-8">
-                We've sent a verification link to <span className="font-bold text-brand-blue">{email || "your email"}</span>. 
+                We&apos;ve sent a verification link to <span className="font-bold text-brand-blue">{email || "your email"}</span>. 
                 Please confirm your email to activate your administrative access.
               </p>
 
@@ -93,7 +93,7 @@ export function VerificationModal({ isOpen, onClose, email }: VerificationModalP
                 </button>
                 
                 <div className="text-[10px] font-bold text-gray-400 uppercase tracking-widest pt-4">
-                  Didn't get the email?{" "}
+                  Didn&apos;t get the email?{" "}
                   <button 
                     onClick={handleResend}
                     disabled={resending || resendStatus === "success"}

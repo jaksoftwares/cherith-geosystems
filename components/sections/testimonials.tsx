@@ -5,7 +5,7 @@ import { Star, Quote, ChevronLeft, ChevronRight } from "lucide-react";
 import { motion, useAnimationControls } from "framer-motion";
 import { useState, useEffect, useCallback, useRef } from "react";
 
-const testimonials = [
+const DEFAULT_TESTIMONIALS = [
   {
     name: "Eng. Samuel Kojo",
     role: "Senior Project Manager, BuildRight Construction",
@@ -36,18 +36,23 @@ const testimonials = [
   }
 ];
 
-export function Testimonials() {
+type TestimonialItem = { name: string; role: string; content: string; avatar: string; rating: number };
+
+export function Testimonials({ items }: { items?: TestimonialItem[] | null }) {
+  const testimonials = items ?? DEFAULT_TESTIMONIALS;
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
+  const count = testimonials.length;
+
   const nextTestimonial = useCallback(() => {
-    setCurrentIndex((prev) => (prev + 1) % testimonials.length);
-  }, []);
+    setCurrentIndex((prev) => (prev + 1) % count);
+  }, [count]);
 
   const prevTestimonial = useCallback(() => {
-    setCurrentIndex((prev) => (prev - 1 + testimonials.length) % testimonials.length);
-  }, []);
+    setCurrentIndex((prev) => (prev - 1 + count) % count);
+  }, [count]);
 
   // Auto-play logic
   useEffect(() => {
@@ -154,7 +159,7 @@ export function Testimonials() {
                         </div>
                         
                         <p className="text-base md:text-lg text-gray-700 font-medium leading-relaxed mb-4 italic">
-                          "{testimonial.content}"
+                          &ldquo;{testimonial.content}&rdquo;
                         </p>
                         
                         <div className="pt-4 border-t border-gray-100">

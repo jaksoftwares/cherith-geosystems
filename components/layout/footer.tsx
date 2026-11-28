@@ -1,8 +1,10 @@
 import Link from "next/link";
 import Image from "next/image";
 import { Mail, Phone, MapPin, ArrowRight } from "lucide-react";
+import { getSiteSettings } from "@/lib/api/site-content";
 
-export function Footer() {
+export async function Footer() {
+  const settings = await getSiteSettings();
   const currentYear = new Date().getFullYear();
 
   return (
@@ -90,7 +92,7 @@ export function Footer() {
                 </div>
                 <div>
                   <h4 className="text-sm font-bold text-white">Office Location</h4>
-                  <p className="text-gray-300 text-xs mt-1 leading-relaxed">Olympic House, 1st Floor, Room 104<br/>P.O. Box 1968-00200<br/>Nairobi, Kenya</p>
+                  <p className="text-gray-300 text-xs mt-1 leading-relaxed">{settings.address_line}<br/>{settings.address_area}</p>
                 </div>
               </li>
               <li className="flex items-center gap-3.5">
@@ -99,7 +101,7 @@ export function Footer() {
                 </div>
                 <div>
                   <h4 className="text-sm font-bold text-white">Phone</h4>
-                  <p className="text-gray-300 text-xs mt-0.5">+254 790 034 580</p>
+                  <p className="text-gray-300 text-xs mt-0.5">{settings.office_phone}</p>
                 </div>
               </li>
               <li className="flex items-center gap-3.5">
@@ -108,7 +110,7 @@ export function Footer() {
                 </div>
                 <div>
                   <h4 className="text-sm font-bold text-white">Email</h4>
-                  <p className="text-gray-300 text-xs mt-0.5 break-all">info@cherith.co.ke</p>
+                  <p className="text-gray-300 text-xs mt-0.5 break-all">{settings.office_email}</p>
                 </div>
               </li>
             </ul>
