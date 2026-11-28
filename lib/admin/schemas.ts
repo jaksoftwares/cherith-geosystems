@@ -97,14 +97,15 @@ export const blogSchema = z
     title: z.string().trim().min(2, "Add a title").max(160),
     slug: slugField,
     content: z.string().trim().min(1, "Write the article before saving"),
-    excerpt: z.string().trim().max(300, "Keep the summary under 300 characters").default(""),
+    // Lengths below are guidance only (shown as counters in the editor); the caps just stop accidental pastes.
+    excerpt: z.string().trim().max(1000, "That's very long for a summary. Trim it to a few sentences.").default(""),
     cover_image_url: z.string().trim().url().or(z.literal("")).default(""),
     category: z.string().min(1, "Pick a category"),
     author: z.string().trim().min(1, "Add an author").max(80),
     tags: z.string().default(""),
     featured: z.boolean().default(false),
-    seo_title: z.string().trim().max(80, "Keep it under 80 characters; Google shows about 60").default(""),
-    meta_description: z.string().trim().max(170, "Search engines cut descriptions after about 160 characters").default(""),
+    seo_title: z.string().trim().max(300, "That's very long for a title. Trim it to one line.").default(""),
+    meta_description: z.string().trim().max(600, "That's very long for a description. Trim it to two sentences.").default(""),
     status: z.enum(["draft", "published", "scheduled"]),
     /** ISO date string; required when status is "scheduled". */
     scheduled_for: z.string().default(""),

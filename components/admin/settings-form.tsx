@@ -97,6 +97,17 @@ export function SettingsForm({ initial, lastSaved }: { initial: SiteSettings; la
             </div>
           </Card>
 
+          <Card title="WhatsApp button" description="The green chat button on every page of the website. Leave the number empty to hide it.">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field label="WhatsApp number" htmlFor="whatsapp_number" error={errors.whatsapp_number?.message} hint="The number that receives the chats.">
+                <Input id="whatsapp_number" type="tel" {...register("whatsapp_number")} />
+              </Field>
+              <Field label="Greeting" htmlFor="whatsapp_message" error={errors.whatsapp_message?.message} hint="Pre-filled for the visitor. They can change it before sending." className="sm:col-span-2">
+                <Input id="whatsapp_message" {...register("whatsapp_message")} />
+              </Field>
+            </div>
+          </Card>
+
           <Card title="Social profiles" description="Shown in the footer and on the Contact page. Leave a field empty to hide that network.">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {SOCIAL_FIELDS.map((f) => (

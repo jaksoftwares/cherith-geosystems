@@ -23,6 +23,13 @@ export const siteSettingsSchema = z.object({
   office_email: z.string().trim().email("Use a valid email address"),
   office_hours: z.string().trim().max(80),
 
+  whatsapp_number: z
+    .string()
+    .trim()
+    .max(30)
+    .refine((v) => v === "" || v.replace(/\D/g, "").length >= 9, "Enter a phone number, e.g. 0111 256 669, or leave empty to hide the button"),
+  whatsapp_message: z.string().trim().max(300),
+
   social_facebook: socialUrl,
   social_instagram: socialUrl,
   social_tiktok: socialUrl,
@@ -46,6 +53,9 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   office_phone: "0111 256 669",
   office_email: "info@cherith.co.ke",
   office_hours: "Mon–Sat, 8am to 5pm EAT",
+
+  whatsapp_number: "0111 256 669",
+  whatsapp_message: "Hello Cherith GeoSystems, I'd like to ask about a survey.",
 
   social_facebook: "https://web.facebook.com/profile.php?id=61592824675970",
   social_instagram: "https://www.instagram.com/cherithinformatics/",
@@ -92,4 +102,13 @@ export function telHref(phone: string): string {
   if (digits.startsWith("254")) return `tel:+${digits}`;
   if (digits.startsWith("0")) return `tel:+254${digits.slice(1)}`;
   return `tel:${digits}`;
+}
+
+/** wa.me chat link for a Kenyan number like "0111 256 669", with an optional pre-filled message. */
+export function whatsappHref(phone: string, message?: string): string | null {
+  let digits = phone.replace(/\D/g, "");
+  if (!digits) return null;
+  if (digits.startsWith("0")) digits = `254${digits.slice(1)}`;
+  else if (digits.length === 9) digits = `254${digits}`;
+  return `https://wa.me/${digits}${message ? `?text=${encodeURIComponent(message)}` : ""}`;
 }

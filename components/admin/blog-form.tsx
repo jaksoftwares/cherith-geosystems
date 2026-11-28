@@ -49,12 +49,17 @@ const STATUS_OPTIONS: { value: PostStatus; label: string; hint: string }[] = [
   { value: "scheduled", label: "Scheduled", hint: "Goes live automatically at the time you pick." },
 ];
 
-/** "12 / 60" with a colour once past the recommended length. */
-function CharCount({ value, recommended, max }: { value: string; recommended: number; max: number }) {
+/**
+ * Gentle length guidance: "42 / 60", turning amber with a short note once past
+ * the recommended length. Never blocks saving.
+ */
+function CharCount({ value, recommended, note }: { value: string; recommended: number; note: string }) {
   const n = value.length;
+  const over = n > recommended;
   return (
-    <span className={cn("flex-shrink-0 tabular-nums", n > max ? "text-brand-red" : n > recommended ? "text-amber-700" : "text-gray-400")}>
+    <span className={cn("flex-shrink-0 tabular-nums", over ? "text-amber-700" : "text-gray-400")} aria-live="polite">
       {n} / {recommended}
+      {over && <span className="ml-1 font-normal">· {note}</span>}
     </span>
   );
 }
@@ -173,7 +178,7 @@ export function BlogForm({ post, aside }: { post?: BlogPostRow; aside?: React.Re
       hint: imagesWithoutAlt ? `${imagesWithoutAlt} image${imagesWithoutAlt > 1 ? "s" : ""} missing one: type it between the [ ]` : undefined,
     },
     { label: "A summary for the blog list", done: excerpt.trim().length >= 50, important: false },
-    { label: "A search description (120–170 characters)", done: metaDescription.length >= 120 && metaDescription.length <= 170, important: false },
+    { label: "A search description (about 120–160 characters)", done: metaDescription.length >= 100, important: false },
     { label: "A link to a service or the contact page", done: /\]\(\/(services|contact)/.test(content), important: false },
   ];
 
@@ -332,7 +337,7 @@ export function BlogForm({ post, aside }: { post?: BlogPostRow; aside?: React.Re
                 hint={
                   <span className="flex justify-between gap-2">
                     <span>Shown on the blog list, the home page and when shared.</span>
-                    <CharCount value={excerpt} recommended={200} max={300} />
+                    <CharCount value={excerpt} recommended={200} note="may be cut off on cards" />
                   </span>
                 }
               >
@@ -344,8 +349,8 @@ export function BlogForm({ post, aside }: { post?: BlogPostRow; aside?: React.Re
                 error={errors.seo_title?.message}
                 hint={
                   <span className="flex justify-between gap-2">
-                    <span>Defaults to “Post title | Cherith GeoSystems”. Google shows about 60 characters.</span>
-                    <CharCount value={seoTitle} recommended={60} max={80} />
+                    <span>Defaults to “Post title | Cherith GeoSystems”.</span>
+                    <CharCount value={seoTitle} recommended={60} note="Google may shorten it" />
                   </span>
                 }
               >
@@ -358,7 +363,7 @@ export function BlogForm({ post, aside }: { post?: BlogPostRow; aside?: React.Re
                 hint={
                   <span className="flex justify-between gap-2">
                     <span>One or two sentences that make someone want to click.</span>
-                    <CharCount value={metaDescription} recommended={160} max={170} />
+                    <CharCount value={metaDescription} recommended={160} note="Google may shorten it" />
                   </span>
                 }
               >
