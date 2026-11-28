@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { AuthProvider, type Profile } from "@/components/providers/auth-provider";
 import { ToastProvider } from "@/components/admin/toast";
 import { AdminShell } from "@/components/admin/shell";
+import { countAllUnread } from "@/lib/admin/leads";
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
@@ -26,16 +27,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   // The proxy already guards /admin; this is a second check in case it is bypassed.
   if (!profile || profile.role !== "admin") redirect("/");
 
-  const unreadCounts = await Promise.all(
-    ["contacts", "survey_requests", "quote_requests", "consultations"].map((table) =>
-      supabase
-        .from(table)
-        .select("id", { count: "exact", head: true })
-        .eq("status", "New")
-        .then((r) => r.count ?? 0)
-    )
-  );
-  const unreadCount = unreadCounts.reduce((a, b) => a + b, 0);
+  const unreadCount = await countAllUnread(supabase);
 
   return (
     <AuthProvider initialProfile={profile}>

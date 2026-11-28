@@ -3,8 +3,9 @@ import Link from "next/link";
 import { Plus, Eye, Edit2, Map, Search } from "lucide-react";
 import { getServices } from "@/lib/api/services";
 import { optimizeImage } from "@/lib/utils";
-import { deleteService } from "@/app/admin/services/actions";
+import { deleteService, moveService } from "@/app/admin/services/actions";
 import { DeleteButton } from "@/components/admin/delete-button";
+import { ReorderButtons } from "@/components/admin/reorder-buttons";
 import { Badge, ButtonLink, Card, EmptyState, Input, PageHeader, Table, Td, Th, iconButtonClass } from "@/components/admin/ui";
 
 export const metadata = { title: "Services | Cherith Admin" };
@@ -51,7 +52,7 @@ export default async function ServicesAdminPage({ searchParams }: { searchParams
           <Table>
             <thead>
               <tr>
-                <Th className="w-16">Order</Th>
+                <Th className="w-20">Order</Th>
                 <Th>Service</Th>
                 <Th>Category</Th>
                 <Th>Sub-services</Th>
@@ -59,9 +60,21 @@ export default async function ServicesAdminPage({ searchParams }: { searchParams
               </tr>
             </thead>
             <tbody>
-              {visible.map((service) => (
+              {visible.map((service, index) => (
                 <tr key={service.id} className="hover:bg-gray-50">
-                  <Td className="tabular-nums text-gray-500">{service.position}</Td>
+                  <Td>
+                    {q ? (
+                      // Reordering is only offered on the full list, so "up" and "down" mean what they look like.
+                      <span className="tabular-nums text-gray-500">{index + 1}</span>
+                    ) : (
+                      <ReorderButtons
+                        action={moveService.bind(null, service.id)}
+                        isFirst={index === 0}
+                        isLast={index === visible.length - 1}
+                        label={service.title}
+                      />
+                    )}
+                  </Td>
                   <Td>
                     <div className="flex items-center gap-3">
                       <div className="relative h-10 w-14 flex-shrink-0 overflow-hidden rounded-md bg-gray-100">

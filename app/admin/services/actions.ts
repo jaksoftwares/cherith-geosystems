@@ -45,6 +45,34 @@ export async function saveService(id: string | null, input: ServiceInput): Promi
   return { ok: true, data: { slug: values.slug } };
 }
 
+/** Moves a service one place up or down in display order and renumbers all services 0..n. */
+export async function moveService(id: string, direction: "up" | "down"): Promise<ActionResult> {
+  const admin = await getAdmin();
+  if (!admin) return { ok: false, error: NOT_AUTHORISED };
+
+  const { data: rows, error } = await admin.supabase
+    .from("services")
+    .select("id")
+    .order("position", { ascending: true })
+    .order("created_at", { ascending: true });
+  if (error || !rows) return { ok: false, error: error?.message ?? "Couldn't load services." };
+
+  const ids = rows.map((r) => r.id as string);
+  const from = ids.indexOf(id);
+  const to = direction === "up" ? from - 1 : from + 1;
+  if (from === -1 || to < 0 || to >= ids.length) return { ok: true, data: undefined };
+  [ids[from], ids[to]] = [ids[to], ids[from]];
+
+  const results = await Promise.all(ids.map((rowId, index) => admin.supabase.from("services").update({ position: index }).eq("id", rowId)));
+  const failed = results.find((r) => r.error);
+  if (failed?.error) return { ok: false, error: failed.error.message };
+
+  revalidatePath("/admin/services");
+  revalidatePath("/services");
+  revalidatePath("/");
+  return { ok: true, data: undefined };
+}
+
 export async function deleteService(id: string): Promise<ActionResult> {
   const admin = await getAdmin();
   if (!admin) return { ok: false, error: NOT_AUTHORISED };

@@ -28,28 +28,13 @@ export async function login(formData: FormData) {
   redirect(typeof next === "string" && next.startsWith("/admin") ? next : "/admin");
 }
 
-export async function signup(formData: FormData) {
-  const supabase = await createClient();
-
-  const email = formData.get("email") as string;
-  const password = formData.get("password") as string;
-  const full_name = formData.get("full_name") as string;
-
-  const { error } = await supabase.auth.signUp({
-    email,
-    password,
-    options: {
-      data: {
-        full_name,
-      },
-    },
-  });
-
-  if (error) {
-    return { error: error.message };
-  }
-  
-  return { success: true };
+/**
+ * Public sign-up is closed: admin accounts are invited from the Supabase
+ * dashboard. Kept as an export so any stale form posting here gets a clear
+ * answer instead of creating an account.
+ */
+export async function signup(_formData: FormData): Promise<{ error: string }> {
+  return { error: "Registration is closed. Ask an administrator to invite you." };
 }
 
 export async function signOut() {
@@ -93,6 +78,9 @@ export async function resendVerificationEmail(email: string) {
 export async function updatePassword(formData: FormData) {
   const supabase = await createClient();
   const password = formData.get("password") as string;
+  if (!password || password.length < 10) {
+    return { error: "Use at least 10 characters." };
+  }
 
   const { error } = await supabase.auth.updateUser({ password });
 

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition, useMemo, useEffect, useCallback } from "react";
+import { useState, useTransition, useEffect, useCallback } from "react";
+import Link from "next/link";
 import {
   Mail,
   Phone,
@@ -15,9 +16,8 @@ import {
   X,
   ChevronRight,
   MessageSquare,
-  ArrowLeft,
   RefreshCw,
-  Filter,
+  EyeOff,
 } from "lucide-react";
 import { format, formatDistanceToNow } from "date-fns";
 import { motion, AnimatePresence } from "framer-motion";
@@ -29,6 +29,7 @@ import {
   updateLeadStatus,
   replyToLead,
   getMessageReplies,
+  markLeadRead,
   MessageType,
   MessageReply,
 } from "@/app/admin/inbox/actions";
@@ -65,32 +66,75 @@ function getSnippet(lead: NormalizedMessage): string {
 }
 
 // ─── Main Component ───────────────────────────────────────────────────────────
-export function InboxView({ leads: initialLeads }: { leads: NormalizedMessage[] }) {
+type InboxFilters = { type: string | null; q: string; page: number; unreadOnly: boolean };
+
+const TABS: { key: string | null; label: string }[] = [
+  { key: null, label: "All" },
+  { key: "inquiry", label: "General" },
+  { key: "survey", label: "Survey" },
+  { key: "quote", label: "Quote" },
+  { key: "consultation", label: "Consultation" },
+];
+
+function inboxHref(f: InboxFilters, changes: Partial<InboxFilters>) {
+  const next = { ...f, page: 1, ...changes };
+  const params = new URLSearchParams();
+  if (next.type) params.set("type", next.type);
+  if (next.q) params.set("q", next.q);
+  if (next.unreadOnly) params.set("show", "unread");
+  if (next.page > 1) params.set("page", String(next.page));
+  const qs = params.toString();
+  return qs ? `/admin/inbox?${qs}` : "/admin/inbox";
+}
+
+export function InboxView({
+  leads: initialLeads,
+  filters,
+  counts,
+  total,
+  pageSize,
+}: {
+  leads: NormalizedMessage[];
+  filters: InboxFilters;
+  counts: Record<string, number>;
+  total: number;
+  pageSize: number;
+}) {
   const [leads, setLeads] = useState(initialLeads);
   const [selectedLead, setSelectedLead] = useState<NormalizedMessage | null>(null);
   const [replyText, setReplyText] = useState("");
-  const [filterType, setFilterType] = useState<MessageType | "All">("All");
-  const [searchQuery, setSearchQuery] = useState("");
   const [isPending, startTransition] = useTransition();
   const [replies, setReplies] = useState<MessageReply[]>([]);
   const [loadingReplies, setLoadingReplies] = useState(false);
 
   const showToast = useToast();
 
-  // Open a lead and auto-mark as 'Processing' if it was 'New'
+  // Opening a lead marks it read. Its workflow status is only changed on purpose.
   const openLead = useCallback((lead: NormalizedMessage) => {
     setSelectedLead(lead);
     setReplyText("");
     setReplies([]);
     setLoadingReplies(true);
-    if (lead.status === "New") {
-      // Optimistically update state first for instant visual feedback
-      setLeads((prev) => prev.map((l) => l.id === lead.id ? { ...l, status: "Processing" } : l));
-      setSelectedLead({ ...lead, status: "Processing" });
-      // Then persist to DB in background (no need to await)
-      updateLeadStatus(lead.id, lead.type, "Processing").catch(console.error);
+    if (!lead.read_at) {
+      const readAt = new Date().toISOString();
+      setLeads((prev) => prev.map((l) => (l.id === lead.id && l.type === lead.type ? { ...l, read_at: readAt } : l)));
+      setSelectedLead({ ...lead, read_at: readAt });
+      markLeadRead(lead.id, lead.type, true).catch(console.error);
     }
   }, []);
+
+  const markUnread = (lead: NormalizedMessage) => {
+    startTransition(async () => {
+      const result = await markLeadRead(lead.id, lead.type, false);
+      if (result?.success) {
+        setLeads((prev) => prev.map((l) => (l.id === lead.id && l.type === lead.type ? { ...l, read_at: null } : l)));
+        setSelectedLead(null);
+        showToast("success", "Marked as unread.");
+      } else {
+        showToast("error", result?.error ?? "Couldn't mark as unread.");
+      }
+    });
+  };
 
   // Load reply history whenever a message is opened
   useEffect(() => {
@@ -100,17 +144,6 @@ export function InboxView({ leads: initialLeads }: { leads: NormalizedMessage[] 
     }).finally(() => setLoadingReplies(false));
   }, [selectedLead?.id]);
 
-  const filteredLeads = useMemo(() => {
-    return leads.filter((lead) => {
-      const matchesFilter = filterType === "All" || lead.type === filterType;
-      const q = searchQuery.toLowerCase();
-      const matchesSearch =
-        lead.name.toLowerCase().includes(q) ||
-        lead.email.toLowerCase().includes(q) ||
-        getSnippet(lead).toLowerCase().includes(q);
-      return matchesFilter && matchesSearch;
-    });
-  }, [leads, filterType, searchQuery]);
 
   const handleDelete = (id: string, type: MessageType) => {
     if (!confirm("Permanently delete this inquiry?")) return;
@@ -158,15 +191,11 @@ export function InboxView({ leads: initialLeads }: { leads: NormalizedMessage[] 
     });
   };
 
-  const tabs: (MessageType | "All")[] = [
-    "All",
-    "General Inquiry",
-    "Survey Request",
-    "Quote Request",
-    "Consultation",
-  ];
-
-  const newCount = leads.filter((l) => l.status === "New").length;
+  const firstShown = total === 0 ? 0 : (filters.page - 1) * pageSize + 1;
+  const lastShown = Math.min(total, filters.page * pageSize);
+  const hasPrev = filters.page > 1;
+  const hasNext = lastShown < total;
+  const isFiltered = Boolean(filters.q || filters.type || filters.unreadOnly);
 
   return (
     <>
@@ -233,6 +262,16 @@ export function InboxView({ leads: initialLeads }: { leads: NormalizedMessage[] 
                       </button>
                     ))}
                   </div>
+                  <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => markUnread(selectedLead)}
+                    disabled={isPending}
+                    className={buttonClass("ghost", "sm")}
+                  >
+                    <EyeOff className="w-4 h-4" />
+                    Mark unread
+                  </button>
                   <button
                     onClick={() => handleDelete(selectedLead.id, selectedLead.type)}
                     disabled={isPending}
@@ -242,6 +281,7 @@ export function InboxView({ leads: initialLeads }: { leads: NormalizedMessage[] 
                     <Trash2 className="w-4 h-4" />
                     Delete
                   </button>
+                  </div>
                 </div>
 
                 {/* ── Contact Meta ── */}
@@ -393,41 +433,48 @@ export function InboxView({ leads: initialLeads }: { leads: NormalizedMessage[] 
       <div className="bg-white rounded-card border border-gray-200 shadow-card overflow-hidden flex flex-col">
 
         {/* Table Toolbar */}
-        <div className="px-6 py-5 border-b border-gray-100 flex flex-col lg:flex-row gap-4 items-start lg:items-center justify-between">
-          {/* Search */}
-          <div className="relative w-full lg:w-72">
-            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-            <input
-              type="search"
-              placeholder="Search by name, email, or content…"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className={cn(inputClass, "h-9 pl-9")}
-              aria-label="Search inquiries"
-            />
-          </div>
-
-          {/* Tabs */}
-          <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide flex-wrap">
-            {tabs.map((tab) => {
-              const count = leads.filter((l) => tab === "All" || l.type === tab).length;
+        <div className="px-4 py-4 md:px-6 border-b border-gray-100 flex flex-col lg:flex-row gap-3 items-start lg:items-center justify-between">
+          <nav aria-label="Filter by form" className="flex gap-1 overflow-x-auto flex-wrap">
+            {TABS.map((tab) => {
+              const active = filters.type === tab.key;
               return (
-                <button
-                  key={tab}
-                  onClick={() => setFilterType(tab)}
-                  className={`whitespace-nowrap flex items-center gap-1.5 px-3 h-8 rounded-control text-label transition-colors ${
-                    filterType === tab
-                      ? "bg-brand-blue/10 text-brand-blue"
-                      : "text-gray-600 hover:bg-gray-100"
-                  }`}
+                <Link
+                  key={tab.label}
+                  href={inboxHref(filters, { type: tab.key })}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "whitespace-nowrap flex items-center gap-1.5 px-3 h-8 rounded-control text-label transition-colors",
+                    active ? "bg-brand-blue/10 text-brand-blue" : "text-gray-600 hover:bg-gray-100"
+                  )}
                 >
-                  {tab.replace(" Request", "")}
-                  <span className="text-caption tabular-nums text-gray-400">
-                    {count}
-                  </span>
-                </button>
+                  {tab.label}
+                  <span className="text-caption tabular-nums text-gray-400">{counts[tab.key ?? "all"] ?? 0}</span>
+                </Link>
               );
             })}
+          </nav>
+
+          <div className="flex w-full lg:w-auto items-center gap-2">
+            <Link
+              href={inboxHref(filters, { unreadOnly: !filters.unreadOnly })}
+              aria-pressed={filters.unreadOnly}
+              className={cn(buttonClass(filters.unreadOnly ? "primary" : "secondary", "md"), "flex-shrink-0")}
+            >
+              Unread only
+            </Link>
+            <form action="/admin/inbox" method="get" className="relative w-full lg:w-72">
+              {filters.type && <input type="hidden" name="type" value={filters.type} />}
+              {filters.unreadOnly && <input type="hidden" name="show" value="unread" />}
+              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+              <input
+                type="search"
+                name="q"
+                defaultValue={filters.q}
+                placeholder="Search name or email"
+                className={cn(inputClass, "h-9 pl-9")}
+                aria-label="Search inquiries"
+              />
+            </form>
           </div>
         </div>
 
@@ -440,14 +487,16 @@ export function InboxView({ leads: initialLeads }: { leads: NormalizedMessage[] 
 
         {/* Rows */}
         <div className="divide-y divide-gray-100">
-          {filteredLeads.length === 0 ? (
+          {leads.length === 0 ? (
             <EmptyState
               icon={Mail}
-              title={searchQuery ? "No inquiries match your search" : "No inquiries yet"}
-              description={searchQuery ? `Nothing found for "${searchQuery}".` : "Messages from the website's forms will appear here."}
+              title={isFiltered ? "No inquiries match these filters" : "No inquiries yet"}
+              description={isFiltered ? "Change or clear the filters to see more." : "Messages from the website's forms will appear here."}
+              action={isFiltered && <Link href="/admin/inbox" className={buttonClass("secondary")}>Clear filters</Link>}
             />
           ) : (
-            filteredLeads.map((lead) => {
+            leads.map((lead) => {
+              const unread = !lead.read_at;
               const snippet = getSnippet(lead);
               return (
                 <button
@@ -455,16 +504,16 @@ export function InboxView({ leads: initialLeads }: { leads: NormalizedMessage[] 
                   key={`${lead.type}-${lead.id}`}
                   onClick={() => openLead(lead)}
                   className={`w-full text-left hover:bg-gray-50/80 transition-all group ${
-                    lead.status === "New" ? "bg-white" : "bg-white/60"
+                    unread ? "bg-white" : "bg-gray-50/40"
                   }`}
                 >
                   {/* Mobile layout */}
                   <div className="lg:hidden px-5 py-4 space-y-2">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <p className={`text-body ${lead.status === "New" ? "font-semibold text-gray-900" : "text-gray-700"}`}>
+                        <p className={`text-body ${unread ? "font-semibold text-gray-900" : "text-gray-700"}`}>
                           {lead.name}
-                          {lead.status === "New" && <span className="ml-2 w-1.5 h-1.5 inline-block rounded-full bg-brand-red" />}
+                          {unread && <span className="ml-2 w-1.5 h-1.5 inline-block rounded-full bg-brand-red" aria-label="Unread" />}
                         </p>
                         <p className="text-caption text-gray-500">{lead.email}</p>
                       </div>
@@ -485,12 +534,12 @@ export function InboxView({ leads: initialLeads }: { leads: NormalizedMessage[] 
                     {/* Sender */}
                     <div className="flex items-center gap-3 min-w-0">
                       <div className={`w-9 h-9 rounded-control flex items-center justify-center font-bold text-sm flex-shrink-0 ${
-                        lead.status === "New" ? "bg-brand-red/10 text-brand-red" : "bg-gray-100 text-gray-500"
+                        unread ? "bg-brand-red/10 text-brand-red" : "bg-gray-100 text-gray-500"
                       }`}>
                         {lead.name.charAt(0).toUpperCase()}
                       </div>
                       <div className="min-w-0">
-                        <p className={`text-body truncate ${lead.status === "New" ? "font-semibold text-gray-900" : "text-gray-700"}`}>
+                        <p className={`text-body truncate ${unread ? "font-semibold text-gray-900" : "text-gray-700"}`}>
                           {lead.name}
                         </p>
                         <p className="text-caption text-gray-500 truncate">{lead.email}</p>
@@ -522,15 +571,28 @@ export function InboxView({ leads: initialLeads }: { leads: NormalizedMessage[] 
           )}
         </div>
 
-        {/* Footer */}
-        {filteredLeads.length > 0 && (
-          <div className="px-6 py-4 border-t border-gray-100 bg-gray-50/50 flex items-center justify-between">
-            <p className="text-caption text-gray-500">
-              Showing {filteredLeads.length} of {leads.length} inquiries
+        {/* Footer: paging */}
+        {total > 0 && (
+          <div className="px-4 py-3 md:px-6 border-t border-gray-100 flex items-center justify-between gap-3">
+            <p className="text-caption text-gray-500 tabular-nums">
+              {firstShown}–{lastShown} of {total}
             </p>
-            {newCount > 0 && (
-              <span className="text-caption font-medium text-brand-red">{newCount} unread</span>
-            )}
+            <div className="flex gap-2">
+              {hasPrev ? (
+                <Link href={inboxHref(filters, { page: filters.page - 1 })} className={buttonClass("secondary", "sm")}>
+                  Newer
+                </Link>
+              ) : (
+                <span className={cn(buttonClass("secondary", "sm"), "pointer-events-none opacity-50")}>Newer</span>
+              )}
+              {hasNext ? (
+                <Link href={inboxHref(filters, { page: filters.page + 1 })} className={buttonClass("secondary", "sm")}>
+                  Older
+                </Link>
+              ) : (
+                <span className={cn(buttonClass("secondary", "sm"), "pointer-events-none opacity-50")}>Older</span>
+              )}
+            </div>
           </div>
         )}
       </div>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { formatDistanceToNow, subDays } from "date-fns";
 import { ArrowRight, FileText, Mail, Briefcase, Map } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { countUnread } from "@/lib/admin/leads";
 import { StatsCard } from "@/components/admin/stats-card";
 import { Badge, ButtonLink, Card, EmptyState, LEAD_STATUS_VARIANT, PageHeader } from "@/components/admin/ui";
 
@@ -39,9 +40,7 @@ async function getDashboardData() {
   ] = await Promise.all([
     supabase.auth.getUser(),
     Promise.all(
-      LEAD_TABLES.map(({ table }) =>
-        count(supabase.from(table).select("id", { count: "exact", head: true }).eq("status", "New"))
-      )
+      LEAD_TABLES.map(({ table }) => countUnread(supabase, table))
     ),
     Promise.all(
       LEAD_TABLES.map(({ table }) =>

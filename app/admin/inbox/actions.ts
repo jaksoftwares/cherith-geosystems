@@ -52,9 +52,32 @@ export async function deleteLead(id: string, type: MessageType) {
   return { success: true };
 }
 
+const LEAD_STATUSES = ["New", "Processing", "Resolved"];
+
+/** Marks a lead read (when an admin opens it) or unread again. Doesn't touch the workflow status. */
+export async function markLeadRead(id: string, type: MessageType, read: boolean) {
+  const admin = await getAdmin();
+  if (!admin) return { error: NOT_AUTHORISED };
+  const table = getTableName(type);
+
+  let query = admin.supabase.from(table).update({ read_at: read ? new Date().toISOString() : null }).eq("id", id);
+  // Keep the first time it was read.
+  if (read) query = query.is("read_at", null);
+  const { error } = await query;
+  if (error) {
+    console.error(`Failed to update read state in ${table}:`, error);
+    return { error: error.message };
+  }
+
+  // The layout shows the unread count in the sidebar.
+  revalidatePath("/admin", "layout");
+  return { success: true };
+}
+
 export async function updateLeadStatus(id: string, type: MessageType, newStatus: string) {
   const admin = await getAdmin();
   if (!admin) return { error: NOT_AUTHORISED };
+  if (!LEAD_STATUSES.includes(newStatus)) return { error: "Unknown status." };
   const { supabase } = admin;
   const table = getTableName(type);
 
