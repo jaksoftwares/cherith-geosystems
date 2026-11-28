@@ -6,12 +6,10 @@ import { formatDistanceToNow } from "date-fns";
 import { 
   Bell, 
   Search, 
-  ChevronDown, 
+  ChevronDown,
   LogOut,
   User,
-  Settings,
   Clock,
-  CheckCircle2,
   Mail,
   Menu
 } from "lucide-react";
@@ -90,15 +88,6 @@ export function AdminTopbar({ onMenuClick }: { onMenuClick: () => void }) {
               </div>
             );
           })}
-        </div>
-
-        <div className="relative group max-w-xs hidden lg:block">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 group-focus-within:text-brand-red transition-colors" />
-          <input 
-            type="text" 
-            placeholder="Search records..." 
-            className="pl-12 pr-4 py-3 bg-zinc-50 border border-gray-100 rounded-2xl text-xs font-medium text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand-red/10 focus:border-brand-red transition-all w-72"
-          />
         </div>
       </div>
 
@@ -205,16 +194,6 @@ export function AdminTopbar({ onMenuClick }: { onMenuClick: () => void }) {
                     <p className="text-[10px] font-medium text-gray-400">{profile?.email}</p>
                   </div>
                   <div className="p-2">
-                    <button className="w-full flex items-center gap-3 px-4 py-3 text-gray-600 hover:text-brand-blue hover:bg-zinc-50 rounded-xl transition-all text-xs font-bold uppercase tracking-widest">
-                      <User className="w-4 h-4" />
-                      My Profile
-                    </button>
-                    <button className="w-full flex items-center gap-3 px-4 py-3 text-gray-600 hover:text-brand-blue hover:bg-zinc-50 rounded-xl transition-all text-xs font-bold uppercase tracking-widest">
-                      <Settings className="w-4 h-4" />
-                      Settings
-                    </button>
-                  </div>
-                  <div className="p-2 border-t border-gray-50">
                     <form action={signOut}>
                       <button type="submit" className="w-full flex items-center gap-3 px-4 py-3 text-brand-red hover:bg-brand-red/5 rounded-xl transition-all text-xs font-bold uppercase tracking-widest">
                         <LogOut className="w-4 h-4" />

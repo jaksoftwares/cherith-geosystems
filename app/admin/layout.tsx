@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { AuthProvider, useAuth } from "@/components/providers/auth-provider";
+import { ToastProvider } from "@/components/admin/toast";
 
 function AdminLayoutContent({
   children,
@@ -63,16 +64,8 @@ function AdminLayoutContent({
           </AnimatePresence>
         </main>
 
-        {/* System Footer */}
-        <footer className="px-6 md:px-10 py-6 border-t border-gray-100 flex flex-col md:flex-row gap-4 justify-between items-center text-[10px] font-bold text-gray-400 uppercase tracking-widest">
-          <span>&copy; {new Date().getFullYear()} Cherith GeoSystems Dashboard</span>
-          <div className="flex gap-6">
-            <span className="flex items-center gap-2">
-              <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse"></span>
-              System Operational
-            </span>
-            <span>Version 1.0.0</span>
-          </div>
+        <footer className="px-6 md:px-10 py-4 border-t border-gray-100 text-xs text-gray-400">
+          &copy; {new Date().getFullYear()} Cherith GeoSystems
         </footer>
       </div>
     </div>
@@ -86,7 +79,9 @@ export default function AdminLayout({
 }) {
   return (
     <AuthProvider>
-      <AdminLayoutContent>{children}</AdminLayoutContent>
+      <ToastProvider>
+        <AdminLayoutContent>{children}</AdminLayoutContent>
+      </ToastProvider>
     </AuthProvider>
   );
 }

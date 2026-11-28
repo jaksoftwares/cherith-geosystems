@@ -6,7 +6,6 @@ import {
   Cpu,
   Layers,
   Eye,
-  Trash2,
   Edit2
 } from "lucide-react";
 import Image from "next/image";
@@ -14,7 +13,7 @@ import Link from "next/link";
 import { getServices } from "@/lib/api/services";
 import { optimizeImage } from "@/lib/utils";
 import { deleteService } from "@/app/admin/services/actions";
-import { revalidatePath } from "next/cache";
+import { DeleteButton } from "@/components/admin/delete-button";
 
 export default async function ServicesAdminPage() {
   const services = await getServices();
@@ -100,14 +99,7 @@ export default async function ServicesAdminPage() {
                     <Link href={`/admin/services/${service.slug}`} className="p-2 hover:bg-gray-50 rounded-lg text-gray-400 hover:text-brand-blue transition-colors">
                       <Edit2 className="w-4 h-4" />
                     </Link>
-                    <form action={async () => {
-                      "use server";
-                      await deleteService(service.id);
-                    }}>
-                      <button type="submit" className="p-2 hover:bg-red-50 rounded-lg text-gray-400 hover:text-red-600 transition-colors">
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </form>
+                    <DeleteButton action={deleteService.bind(null, service.id)} itemName={service.title} />
                   </div>
                 </div>
                 

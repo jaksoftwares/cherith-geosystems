@@ -1,11 +1,11 @@
 import { AdminSectionHeader, AdminBadge } from "@/components/admin/ui";
-import { Plus, Eye, Trash2, Edit2, Image as ImageIcon, MapPin, Calendar, Briefcase, Tag } from "lucide-react";
+import { Plus, Eye, Edit2, Image as ImageIcon, MapPin, Calendar, Briefcase, Tag } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { getProjects } from "@/lib/api/projects";
 import { optimizeImage } from "@/lib/utils";
 import { deleteProject } from "@/app/admin/projects/actions";
-import { revalidatePath } from "next/cache";
+import { DeleteButton } from "@/components/admin/delete-button";
 
 export default async function ProjectsAdminPage() {
   const projects = await getProjects();
@@ -101,14 +101,7 @@ export default async function ProjectsAdminPage() {
                   <Link href={`/admin/projects/${project.slug}`} className="p-2 hover:bg-gray-50 rounded-lg text-gray-400 hover:text-brand-blue transition-colors">
                     <Edit2 className="w-4 h-4" />
                   </Link>
-                  <form action={async () => {
-                    "use server";
-                    await deleteProject(project.id);
-                  }}>
-                    <button type="submit" className="p-2 hover:bg-red-50 rounded-lg text-gray-400 hover:text-red-600 transition-colors">
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </form>
+                  <DeleteButton action={deleteProject.bind(null, project.id)} itemName={project.title} />
                 </div>
               </div>
               

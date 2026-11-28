@@ -18,6 +18,15 @@ export interface MessageReply {
   sent_at: string;
 }
 
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function getTableName(type: MessageType): string {
   switch (type) {
     case "General Inquiry": return "contacts";
@@ -74,9 +83,15 @@ export async function getMessageReplies(messageId: string): Promise<{ replies: M
 export async function replyToLead(id: string, email: string, message: string, type: MessageType) {
   const supabase = await createClient();
 
+  if (!process.env.RESEND_API_KEY) {
+    return { error: "Email isn't configured: RESEND_API_KEY is missing on the server." };
+  }
+
+  const safeMessage = escapeHtml(message).replace(/\n/g, "<br />");
+
   try {
-    // 1. Send the email via Resend
-    await resend.emails.send({
+    // 1. Send the email via Resend (it returns { error } rather than throwing)
+    const { error: sendError } = await resend.emails.send({
       from: `Cherith GeoSystems <${fromEmail}>`,
       to: email,
       subject: `Response to your Cherith GeoSystems ${type}`,
@@ -87,7 +102,7 @@ export async function replyToLead(id: string, email: string, message: string, ty
             <p style="color: rgba(255,255,255,0.6); font-size: 12px; margin: 4px 0 0 0; text-transform: uppercase; letter-spacing: 2px;">Response to your inquiry</p>
           </div>
           <div style="padding: 32px; background: #f9fafb; border: 1px solid #e5e7eb; border-top: none; border-radius: 0 0 12px 12px;">
-            <p style="font-size: 15px; line-height: 1.8; color: #374151;">${message.replace(/\n/g, '<br />')}</p>
+            <p style="font-size: 15px; line-height: 1.8; color: #374151;">${safeMessage}</p>
             <hr style="margin: 28px 0; border: none; border-top: 1px solid #e5e7eb;" />
             <p style="font-size: 11px; color: #9ca3af;">
               <strong style="color: #6b7280;">Cherith GeoSystems</strong><br/>
@@ -98,6 +113,11 @@ export async function replyToLead(id: string, email: string, message: string, ty
         </div>
       `,
     });
+
+    if (sendError) {
+      console.error("Resend rejected the reply:", sendError);
+      return { error: `Email not sent: ${sendError.message}` };
+    }
 
     // 2. Persist the reply to the database
     const { error: insertError } = await supabase

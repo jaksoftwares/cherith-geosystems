@@ -37,9 +37,11 @@ export async function POST(request: Request) {
       );
     });
 
-    return NextResponse.json({ 
-      success: true, 
-      url: (result as any).secure_url 
+    const uploaded = result as { secure_url: string; public_id: string };
+    return NextResponse.json({
+      success: true,
+      url: uploaded.secure_url,
+      public_id: uploaded.public_id,
     });
 
   } catch (error) {

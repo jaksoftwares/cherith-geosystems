@@ -61,9 +61,10 @@ export async function deleteProject(id: string) {
 
   if (error) {
     console.error("Error deleting project:", error);
-    throw new Error("Failed to delete project");
+    return { success: false, error: error.message };
   }
 
   revalidatePath("/admin/projects");
   revalidatePath("/projects");
+  return { success: true };
 }

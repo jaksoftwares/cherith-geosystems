@@ -19,6 +19,16 @@ const MDEditor = dynamic(
 import Image from "next/image";
 import { motion } from "framer-motion";
 import { optimizeImage } from "@/lib/utils";
+import { getPostStatus, type PostStatus } from "@/app/admin/blog/status";
+
+/** Formats an ISO date as a value for <input type="datetime-local"> in the browser's timezone. */
+function toLocalInputValue(iso?: string | null) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 
 export function BlogForm({ post }: { post?: any }) {
   const router = useRouter();
@@ -34,7 +44,7 @@ export function BlogForm({ post }: { post?: any }) {
   const [metaDesc, setMetaDesc] = useState(post?.meta_description || "");
   const [coverImage, setCoverImage] = useState(post?.cover_image_url || "");
   const [coverFile, setCoverFile] = useState<File | null>(null);
-  const [status, setStatus] = useState(post?.published ? "published" : (post?.scheduled_for ? "scheduled" : "draft"));
+  const [status, setStatus] = useState<PostStatus>(post ? getPostStatus(post) : "draft");
   const [inlineUploading, setInlineUploading] = useState(false);
   
   const formRef = useRef<HTMLFormElement>(null);
@@ -57,7 +67,12 @@ export function BlogForm({ post }: { post?: any }) {
     if (coverFile) {
       formData.set("cover_image_file", coverFile);
     }
-    
+    // datetime-local has no timezone; convert using the editor's local time.
+    const scheduledLocal = formData.get("scheduled_for") as string | null;
+    if (status === "scheduled" && scheduledLocal) {
+      formData.set("scheduled_for", new Date(scheduledLocal).toISOString());
+    }
+
     try {
       const result = await saveBlogPost(formData, post?.id);
 
@@ -330,7 +345,8 @@ export function BlogForm({ post }: { post?: any }) {
                 <input 
                   type="datetime-local"
                   name="scheduled_for"
-                  defaultValue={post?.scheduled_for ? new Date(post.scheduled_for).toISOString().slice(0,16) : ""}
+                  required
+                  defaultValue={toLocalInputValue(post?.scheduled_for ?? (post && getPostStatus(post) === "scheduled" ? post.published_at : null))}
                   className="w-full px-4 py-3 bg-red-50 border border-red-100 rounded-xl text-xs font-medium text-red-900 focus:outline-none"
                 />
               </motion.div>

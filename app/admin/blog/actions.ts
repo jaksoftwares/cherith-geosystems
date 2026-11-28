@@ -82,8 +82,46 @@ export async function saveBlogPost(formData: FormData, id?: string) {
   
   // Publishing state
   const statusStr = formData.get("status") as string; // draft, published, scheduled
-  const published = statusStr === "published";
-  const scheduled_for = statusStr === "scheduled" ? (formData.get("scheduled_for") as string) : null;
+  const nowIso = new Date().toISOString();
+
+  // Look up the existing publish date so re-saving a live post keeps its original date.
+  let existingPublishedAt: string | null = null;
+  if (id) {
+    const { data: existing } = await supabase
+      .from("blog_posts")
+      .select("published, published_at")
+      .eq("id", id)
+      .single();
+    if (existing?.published && existing.published_at && existing.published_at <= nowIso) {
+      existingPublishedAt = existing.published_at;
+    }
+  }
+
+  let published: boolean;
+  let published_at: string | null;
+  let scheduled_for: string | null = null;
+
+  if (statusStr === "scheduled") {
+    // The client sends an ISO string converted from the admin's local time.
+    const raw = formData.get("scheduled_for") as string;
+    const when = raw ? new Date(raw) : null;
+    if (!when || isNaN(when.getTime())) {
+      return { error: "Pick a date and time to schedule this post." };
+    }
+    if (when.getTime() <= Date.now()) {
+      return { error: "The scheduled time must be in the future. Use Publish to post it now." };
+    }
+    // Stored as published with a future date; the public site filters on published_at <= now.
+    published = true;
+    published_at = when.toISOString();
+    scheduled_for = published_at;
+  } else if (statusStr === "published") {
+    published = true;
+    published_at = existingPublishedAt ?? nowIso;
+  } else {
+    published = false;
+    published_at = existingPublishedAt;
+  }
   
   const seo_title = formData.get("seo_title") as string || title;
   
@@ -102,7 +140,7 @@ export async function saveBlogPost(formData: FormData, id?: string) {
     cover_image_url,
     featured,
     published,
-    published_at: published ? new Date().toISOString() : null,
+    published_at,
     scheduled_for,
     seo_title,
     meta_description,
@@ -131,6 +169,7 @@ export async function saveBlogPost(formData: FormData, id?: string) {
 
   revalidatePath("/admin/blog");
   revalidatePath("/blogs");
+  revalidatePath(`/blogs/${slug}`);
   return { success: true };
 }
 
