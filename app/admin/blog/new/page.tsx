@@ -1,14 +1,12 @@
 import { BlogForm } from "@/components/admin/blog-form";
-import { AdminSectionHeader, AdminBackButton } from "@/components/admin/ui";
+import { PageHeader } from "@/components/admin/ui";
+
+export const metadata = { title: "New post | Cherith Admin" };
 
 export default function NewBlogPage() {
   return (
-    <div className="space-y-8">
-      <AdminSectionHeader 
-        title="Create Post" 
-        description="Write a new article for the blog."
-        actions={<AdminBackButton href="/admin/blog" label="Back to Blog" />}
-      />
+    <div>
+      <PageHeader title="New post" back={{ href: "/admin/blog", label: "Blog" }} />
       <BlogForm />
     </div>
   );

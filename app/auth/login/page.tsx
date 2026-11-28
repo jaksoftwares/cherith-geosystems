@@ -21,6 +21,7 @@ export default function LoginPage() {
     setLoading(true);
     setError(null);
     
+    formData.set("next", new URLSearchParams(window.location.search).get("next") ?? "");
     const result = await login(formData);
     
     if (result?.error === "verification_required") {

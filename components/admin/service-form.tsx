@@ -2,19 +2,15 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Controller, useFieldArray, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Plus, Trash2 } from "lucide-react";
 import { saveService } from "@/app/admin/services/actions";
-import { Service, ServiceCategory, SubService } from "@/lib/api/services";
-import { 
-  Save, X, Image as ImageIcon, Loader2, Plus 
-} from "lucide-react";
-import Link from "next/link";
-import dynamic from "next/dynamic";
-import Image from "next/image";
-
-const MDEditor = dynamic(
-  () => import("@uiw/react-md-editor").then((mod) => mod.default),
-  { ssr: false, loading: () => <div className="h-[500px] bg-gray-50 flex items-center justify-center text-gray-400">Loading Editor...</div> }
-);
+import type { Service, ServiceCategory } from "@/lib/api/services";
+import { serviceSchema, slugify, type ServiceInput, type ServiceValues } from "@/lib/admin/schemas";
+import { Button, Card, ErrorNotice, Field, Input, Select, Textarea, iconButtonClass } from "@/components/admin/ui";
+import { FormFooter, ImageField, MarkdownField, applyFieldErrors, useUnsavedChanges } from "@/components/admin/form-kit";
+import { useToast } from "@/components/admin/toast";
 
 interface ServiceFormProps {
   service?: Service;
@@ -23,305 +19,200 @@ interface ServiceFormProps {
 
 export function ServiceForm({ service, categories }: ServiceFormProps) {
   const router = useRouter();
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [slugEdited, setSlugEdited] = useState(Boolean(service));
 
-  const [title, setTitle] = useState(service?.title || "");
-  const [slug, setSlug] = useState(service?.slug || "");
-  const [categoryId, setCategoryId] = useState(service?.category_id || (categories.length > 0 ? categories[0].id : ""));
-  const [shortDescription, setShortDescription] = useState(service?.short_description || "");
-  const [content, setContent] = useState<string>(service?.content || "");
-  const [position, setPosition] = useState(service?.position || 0);
+  const {
+    register,
+    control,
+    handleSubmit,
+    setValue,
+    setError,
+    reset,
+    formState: { errors, isDirty, isSubmitting },
+  } = useForm<ServiceInput, unknown, ServiceValues>({
+    resolver: zodResolver(serviceSchema),
+    defaultValues: {
+      title: service?.title ?? "",
+      slug: service?.slug ?? "",
+      category_id: service?.category_id ?? categories[0]?.id ?? "",
+      short_description: service?.short_description ?? "",
+      content: service?.content ?? "",
+      image_url: service?.image_url ?? "",
+      position: service?.position ?? 0,
+      sub_services: service?.sub_services ?? [],
+    },
+  });
 
-  // Main Cover Image
-  const [coverImage, setCoverImage] = useState(service?.image_url || "");
-  const [coverFile, setCoverFile] = useState<File | null>(null);
-  
-  // Sub Services
-  const [subServices, setSubServices] = useState<(SubService & { file?: File | null })[]>(
-    service?.sub_services || []
-  );
+  const subServices = useFieldArray({ control, name: "sub_services" });
+  useUnsavedChanges(isDirty && !isSubmitting);
 
-  const generateSlug = (text: string) => {
-    return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)+/g, "");
-  };
-
-  const handleTitleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setTitle(e.target.value);
-    if (!service) {
-      setSlug(generateSlug(e.target.value));
+  const onSubmit = async (values: ServiceValues) => {
+    setFormError(null);
+    const result = await saveService(service?.id ?? null, values);
+    if (!result.ok) {
+      applyFieldErrors(setError, result.fieldErrors);
+      setFormError(result.error);
+      return;
     }
-  };
 
-  const handleCoverChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setCoverFile(file);
-      setCoverImage(URL.createObjectURL(file)); // local preview
+    reset(values);
+    setSavedAt(new Date().toISOString());
+    toast("success", service ? "Service saved." : "Service created.");
+    if (!service || result.data.slug !== service.slug) {
+      router.replace(`/admin/services/${result.data.slug}`);
     }
+    router.refresh();
   };
-
-  const handleSubServiceChange = (index: number, field: keyof SubService, value: string) => {
-    const updated = [...subServices];
-    updated[index] = { ...updated[index], [field]: value };
-    setSubServices(updated);
-  };
-
-  const handleSubServiceFileChange = (index: number, file: File) => {
-    const updated = [...subServices];
-    updated[index] = { 
-      ...updated[index], 
-      file,
-      image: URL.createObjectURL(file) // local preview
-    };
-    setSubServices(updated);
-  };
-
-  const addSubService = () => {
-    setSubServices([...subServices, { name: "", image: "" }]);
-  };
-
-  const removeSubService = (index: number) => {
-    const updated = [...subServices];
-    updated.splice(index, 1);
-    setSubServices(updated);
-  };
-
-  // Deferred Upload Function
-  const uploadFile = async (file: File) => {
-    const formData = new FormData();
-    formData.append("file", file);
-    const res = await fetch("/api/upload", {
-      method: "POST",
-      body: formData,
-    });
-    if (!res.ok) throw new Error("Upload failed");
-    const data = await res.json();
-    return data.url;
-  };
-
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setLoading(true);
-    setError(null);
-
-    try {
-      // 1. Upload Main Cover Image if changed
-      let finalCoverImage = coverImage;
-      if (coverFile) {
-        finalCoverImage = await uploadFile(coverFile);
-      }
-
-      // 2. Upload Sub-Service Images if changed
-      const finalSubServices = await Promise.all(
-        subServices.map(async (sub) => {
-          let finalImage = sub.image;
-          if (sub.file) {
-            finalImage = await uploadFile(sub.file);
-          }
-          return { name: sub.name, image: finalImage };
-        })
-      );
-
-      // 3. Submit Data via Server Action
-      const submitData = new FormData();
-      if (service?.id) submitData.set("id", service.id);
-      submitData.set("title", title);
-      submitData.set("slug", slug);
-      submitData.set("category_id", categoryId);
-      submitData.set("short_description", shortDescription);
-      submitData.set("content", content);
-      submitData.set("image_url", finalCoverImage);
-      submitData.set("position", position.toString());
-      submitData.set("sub_services", JSON.stringify(finalSubServices));
-
-      const result = await saveService(submitData);
-
-      if (result.error) {
-        setError(result.error);
-        setLoading(false);
-      } else {
-        router.push("/admin/services");
-        router.refresh();
-      }
-    } catch (err) {
-      console.error(err);
-      setError("Failed to save the service. Check image uploads.");
-      setLoading(false);
-    }
-  }
 
   return (
-    <form onSubmit={handleSubmit} className="max-w-6xl mx-auto pb-20">
-      {error && (
-        <div className="mb-6 p-4 bg-red-50 text-red-600 rounded-xl text-sm font-bold border border-red-100">
-          {error}
+    <form onSubmit={handleSubmit(onSubmit)} noValidate>
+      {formError && (
+        <div className="mb-6">
+          <ErrorNotice title="Couldn't save the service">{formError}</ErrorNotice>
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Main Form Fields */}
-        <div className="lg:col-span-2 space-y-6">
-          <div className="bg-white rounded-[32px] p-8 border border-gray-100 shadow-sm space-y-6">
-            <div>
-              <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-1">Service Title</label>
-              <input 
-                type="text" required value={title} onChange={handleTitleChange}
-                className="w-full mt-2 px-4 py-3 bg-gray-50 border border-gray-100 rounded-2xl text-sm font-medium text-brand-blue focus:outline-none focus:border-brand-red focus:ring-1 focus:ring-brand-red"
-                placeholder="e.g. Land (Cadastral) Surveys"
-              />
-            </div>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="space-y-6 lg:col-span-2">
+          <Card title="Details">
+            <div className="space-y-4">
+              <Field label="Title" htmlFor="title" required error={errors.title?.message}>
+                <Input
+                  id="title"
+                  placeholder="e.g. Land (Cadastral) Surveys"
+                  aria-invalid={!!errors.title}
+                  {...register("title", {
+                    onChange: (e) => {
+                      if (!slugEdited) setValue("slug", slugify(e.target.value), { shouldDirty: true });
+                    },
+                  })}
+                />
+              </Field>
 
-            <div className="grid grid-cols-2 gap-6">
-               <div>
-                 <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-1">URL Slug</label>
-                 <input 
-                   type="text" required value={slug} onChange={(e) => setSlug(e.target.value)}
-                   className="w-full mt-2 px-4 py-3 bg-gray-50 border border-gray-100 rounded-2xl text-sm font-medium text-brand-blue focus:outline-none focus:border-brand-red focus:ring-1 focus:ring-brand-red"
-                 />
-               </div>
-               <div>
-                 <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-1">Category</label>
-                 <select 
-                   value={categoryId} onChange={(e) => setCategoryId(e.target.value)} required
-                   className="w-full mt-2 px-4 py-3 bg-gray-50 border border-gray-100 rounded-2xl text-sm font-medium text-brand-blue focus:outline-none focus:border-brand-red focus:ring-1 focus:ring-brand-red appearance-none"
-                 >
-                   {categories.map((cat) => (
-                     <option key={cat.id} value={cat.id}>{cat.name}</option>
-                   ))}
-                 </select>
-               </div>
-            </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="URL slug" htmlFor="slug" required error={errors.slug?.message} hint="The address of the page: /services/your-slug">
+                  <Input
+                    id="slug"
+                    aria-invalid={!!errors.slug}
+                    {...register("slug", { onChange: () => setSlugEdited(true) })}
+                  />
+                </Field>
+                <Field label="Category" htmlFor="category_id" required error={errors.category_id?.message}>
+                  <Select id="category_id" aria-invalid={!!errors.category_id} {...register("category_id")}>
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.name}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              </div>
 
-            <div>
-              <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-1">Short Description</label>
-              <textarea 
-                required value={shortDescription} onChange={(e) => setShortDescription(e.target.value)}
-                className="w-full mt-2 px-4 py-3 bg-gray-50 border border-gray-100 rounded-2xl text-sm font-medium text-brand-blue focus:outline-none focus:border-brand-red focus:ring-1 focus:ring-brand-red min-h-[100px]"
-                placeholder="A brief summary for the services grid..."
-              />
+              <Field
+                label="Short description"
+                htmlFor="short_description"
+                required
+                error={errors.short_description?.message}
+                hint="Shown on the services grid. One or two sentences."
+              >
+                <Textarea id="short_description" rows={3} aria-invalid={!!errors.short_description} {...register("short_description")} />
+              </Field>
             </div>
-          </div>
+          </Card>
 
-          <div className="bg-white rounded-[32px] p-8 border border-gray-100 shadow-sm">
-             <div className="flex items-center justify-between mb-6">
-                <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-1">Sub-Services / Functional Offerings</label>
-                <button type="button" onClick={addSubService} className="text-xs font-bold text-brand-blue hover:text-brand-red flex items-center gap-1 transition-colors">
-                  <Plus className="w-3 h-3" /> Add Item
-                </button>
-             </div>
-             
-             <div className="space-y-4">
-               {subServices.map((sub, index) => (
-                 <div key={index} className="flex gap-4 p-4 rounded-2xl bg-gray-50 border border-gray-100 relative group">
-                    {/* Image Preview/Upload */}
-                    <div className="relative w-24 h-24 rounded-xl overflow-hidden bg-white border border-gray-200 shrink-0">
-                      {sub.image ? (
-                        <Image src={sub.image.startsWith('blob:') ? sub.image : sub.image} alt={sub.name} fill className="object-cover" />
-                      ) : (
-                        <div className="absolute inset-0 flex items-center justify-center text-gray-300">
-                           <ImageIcon className="w-6 h-6" />
-                        </div>
+          <Card
+            title="Sub-services"
+            description="The individual offerings listed on the service page, each with its own image."
+            actions={
+              <Button variant="secondary" size="sm" onClick={() => subServices.append({ name: "", image: "" })}>
+                <Plus /> Add
+              </Button>
+            }
+          >
+            {subServices.fields.length === 0 ? (
+              <p className="py-4 text-center text-caption text-gray-500">No sub-services yet.</p>
+            ) : (
+              <ul className="divide-y divide-gray-100">
+                {subServices.fields.map((field, index) => (
+                  <li key={field.id} className="flex items-start gap-4 py-4 first:pt-0 last:pb-0">
+                    <Controller
+                      control={control}
+                      name={`sub_services.${index}.image`}
+                      render={({ field: imageField, fieldState }) => (
+                        <ImageField
+                          value={imageField.value ?? ""}
+                          onChange={(img) => imageField.onChange(img?.url ?? "")}
+                          folder="services"
+                          aspect="aspect-[4/3]"
+                          className="w-32 flex-shrink-0"
+                          invalid={!!fieldState.error}
+                        />
                       )}
-                      <input 
-                        type="file" accept="image/*" 
-                        onChange={(e) => e.target.files?.[0] && handleSubServiceFileChange(index, e.target.files[0])}
-                        className="absolute inset-0 opacity-0 cursor-pointer"
-                        required={!sub.image}
-                      />
+                    />
+                    <div className="min-w-0 flex-1">
+                      <Field
+                        label="Name"
+                        htmlFor={`sub-${index}`}
+                        error={errors.sub_services?.[index]?.name?.message ?? errors.sub_services?.[index]?.image?.message}
+                      >
+                        <Input id={`sub-${index}`} aria-invalid={!!errors.sub_services?.[index]?.name} {...register(`sub_services.${index}.name`)} />
+                      </Field>
                     </div>
-                    
-                    {/* Details */}
-                    <div className="flex-1 space-y-2">
-                       <input 
-                         type="text" value={sub.name} onChange={(e) => handleSubServiceChange(index, "name", e.target.value)}
-                         placeholder="Sub-service Name" required
-                         className="w-full px-4 py-2 bg-white border border-gray-100 rounded-xl text-sm font-medium text-brand-blue focus:outline-none focus:border-brand-red"
-                       />
-                       <p className="text-[10px] text-gray-400">Click the image box to upload a unique image for this offering.</p>
-                    </div>
-
-                    {/* Delete Button */}
-                    <button type="button" onClick={() => removeSubService(index)} className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-white border border-gray-200 text-gray-400 hover:text-red-500 shadow-sm flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all">
-                      <X className="w-3 h-3" />
+                    <button
+                      type="button"
+                      onClick={() => subServices.remove(index)}
+                      className={iconButtonClass("danger", "mt-6")}
+                      aria-label="Remove sub-service"
+                      title="Remove"
+                    >
+                      <Trash2 />
                     </button>
-                 </div>
-               ))}
-               {subServices.length === 0 && (
-                 <div className="text-center py-8 text-sm text-gray-400">No sub-services added. Add some offerings to showcase your expertise.</div>
-               )}
-             </div>
-          </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
 
-          <div className="bg-white rounded-[32px] overflow-hidden border border-gray-100 shadow-sm" data-color-mode="light">
-            <div className="p-6 border-b border-gray-50">
-               <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-1">Detailed Content</label>
-            </div>
-            <MDEditor
-              value={content}
-              onChange={(val) => setContent(val || "")}
-              height={500}
-              preview="edit"
-              className="!border-0 rounded-b-[32px] !shadow-none font-sans"
+          <Card title="Page content" description="The full write-up shown on the service page. Markdown is supported.">
+            <Controller
+              control={control}
+              name="content"
+              render={({ field }) => <MarkdownField value={field.value ?? ""} onChange={field.onChange} imageFolder="services" />}
             />
-          </div>
+          </Card>
         </div>
 
-        {/* Sidebar */}
         <div className="space-y-6">
-          {/* Main Cover Image */}
-          <div className="bg-white rounded-[32px] p-6 border border-gray-100 shadow-sm">
-             <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-1 mb-4 block">Main Cover Image</label>
-             <div className="relative aspect-video rounded-2xl overflow-hidden bg-gray-50 border-2 border-dashed border-gray-200 hover:border-brand-red/30 transition-colors group">
-               {coverImage ? (
-                 <>
-                   <Image src={coverImage.startsWith('blob:') ? coverImage : coverImage} alt="Cover" fill className="object-cover" />
-                   <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-all">
-                     <span className="text-white text-xs font-bold uppercase tracking-widest">Change Image</span>
-                   </div>
-                 </>
-               ) : (
-                 <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-400">
-                    <ImageIcon className="w-8 h-8 mb-2 opacity-50" />
-                    <span className="text-xs font-medium">Upload Image</span>
-                 </div>
-               )}
-               <input 
-                 type="file" accept="image/*" onChange={handleCoverChange} required={!coverImage}
-                 className="absolute inset-0 opacity-0 cursor-pointer"
-               />
-             </div>
-          </div>
+          <Card title="Cover image">
+            <Controller
+              control={control}
+              name="image_url"
+              render={({ field, fieldState }) => (
+                <Field label="Image" error={fieldState.error?.message} hint="Landscape, at least 1600 px wide.">
+                  <ImageField value={field.value} onChange={(img) => field.onChange(img?.url ?? "")} folder="services" invalid={!!fieldState.error} />
+                </Field>
+              )}
+            />
+          </Card>
 
-          <div className="bg-white rounded-[32px] p-6 border border-gray-100 shadow-sm">
-            <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-1 mb-4 block">Settings</label>
-            <div>
-               <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-1">Display Position</label>
-               <input 
-                 type="number" value={position} onChange={(e) => setPosition(parseInt(e.target.value) || 0)}
-                 className="w-full mt-2 px-4 py-3 bg-gray-50 border border-gray-100 rounded-2xl text-sm font-medium text-brand-blue focus:outline-none focus:border-brand-red focus:ring-1 focus:ring-brand-red"
-               />
-            </div>
-          </div>
+          <Card title="Display">
+            <Field label="Order" htmlFor="position" error={errors.position?.message} hint="Lower numbers appear first on the website.">
+              <Input id="position" type="number" min={0} step={1} aria-invalid={!!errors.position} {...register("position", { valueAsNumber: true })} />
+            </Field>
+          </Card>
         </div>
       </div>
 
-      <div className="sticky bottom-8 flex justify-end gap-4 z-40 mt-8">
-        <Link 
-          href="/admin/services"
-          className="flex items-center gap-2 px-6 py-4 bg-white text-gray-600 border border-gray-200 rounded-2xl font-bold hover:bg-gray-50 transition-all shadow-sm active:scale-95 hover:-translate-y-1"
-        >
-          Cancel
-        </Link>
-        <button 
-          type="submit" 
-          disabled={loading}
-          className="flex items-center gap-2 px-8 py-4 bg-brand-blue text-white rounded-2xl font-bold shadow-xl shadow-brand-blue/30 hover:bg-brand-red hover:shadow-brand-red/30 transition-all disabled:opacity-70 hover:-translate-y-1"
-        >
-          {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
-          {loading ? "Saving Service..." : "Save Service"}
-        </button>
-      </div>
+      <FormFooter
+        isSubmitting={isSubmitting}
+        isDirty={isDirty}
+        savedAt={savedAt}
+        submitLabel={service ? "Save changes" : "Create service"}
+        cancelHref="/admin/services"
+      />
     </form>
   );
 }

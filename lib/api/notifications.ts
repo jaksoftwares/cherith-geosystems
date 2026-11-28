@@ -1,6 +1,6 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
+import { getAdmin } from "@/lib/auth/require-admin";
 
 export type NotificationType = "General Inquiry" | "Survey Request" | "Quote Request" | "Consultation";
 
@@ -12,7 +12,9 @@ export interface Notification {
 }
 
 export async function getUnreadNotifications(): Promise<Notification[]> {
-  const supabase = await createClient();
+  const admin = await getAdmin();
+  if (!admin) return [];
+  const { supabase } = admin;
 
   // Fetch unread (status === 'New') items from all 4 tables
   const [

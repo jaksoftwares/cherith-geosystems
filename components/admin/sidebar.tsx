@@ -21,34 +21,40 @@ import { motion, AnimatePresence } from "framer-motion";
 import { signOut } from "@/app/auth/actions";
 import { cn } from "@/lib/cn";
 
-type NavItem = { name: string; href: string; icon: React.ComponentType<{ className?: string }> };
+type NavItem = { name: string; href: string; icon: React.ComponentType<{ className?: string }>; badge?: "unread" };
 
-const navigation: { title: string; items: NavItem[] }[] = [
+const navigation: { title?: string; items: NavItem[] }[] = [
   {
-    title: "Overview",
-    items: [{ name: "Dashboard", href: "/admin", icon: LayoutDashboard }],
+    items: [
+      { name: "Dashboard", href: "/admin", icon: LayoutDashboard },
+      { name: "Inbox", href: "/admin/inbox", icon: Mail, badge: "unread" },
+    ],
   },
   {
-    title: "CMS Management",
+    title: "Content",
     items: [
       { name: "Services", href: "/admin/services", icon: Map },
       { name: "Projects", href: "/admin/projects", icon: Briefcase },
-      { name: "Blog Posts", href: "/admin/blog", icon: FileText },
+      { name: "Blog", href: "/admin/blog", icon: FileText },
     ],
   },
   {
-    title: "CRM / Leads",
-    items: [{ name: "Inbox", href: "/admin/inbox", icon: Mail }],
-  },
-  {
-    title: "System & Content",
+    title: "Site sections",
     items: [
-      { name: "Site Settings", href: "/admin/settings", icon: Settings },
-      { name: "Partners & Teams", href: "/admin/partners", icon: Users },
-      { name: "Regional reach", href: "/admin/regional", icon: Globe },
+      { name: "Team & partners", href: "/admin/partners", icon: Users },
       { name: "Testimonials", href: "/admin/testimonials", icon: Quote },
-      { name: "Assets Inventory", href: "/admin/assets", icon: HardHat },
+      { name: "Regional reach", href: "/admin/regional", icon: Globe },
     ],
+  },
+  {
+    title: "Settings",
+    items: [
+      { name: "Site settings", href: "/admin/settings", icon: Settings },
+    ],
+  },
+  {
+    title: "Internal",
+    items: [{ name: "Assets inventory", href: "/admin/assets", icon: HardHat }],
   },
 ];
 
@@ -56,7 +62,7 @@ function isActive(pathname: string, href: string) {
   return href === "/admin" ? pathname === "/admin" : pathname === href || pathname.startsWith(`${href}/`);
 }
 
-function SidebarContent({ onClose, showClose }: { onClose?: () => void; showClose?: boolean }) {
+function SidebarContent({ onClose, showClose, unreadCount = 0 }: { onClose?: () => void; showClose?: boolean; unreadCount?: number }) {
   const pathname = usePathname();
 
   return (
@@ -85,8 +91,8 @@ function SidebarContent({ onClose, showClose }: { onClose?: () => void; showClos
 
       <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4" aria-label="Admin">
         {navigation.map((group) => (
-          <div key={group.title}>
-            <p className="mb-1.5 px-3 text-overline uppercase text-white/50">{group.title}</p>
+          <div key={group.title ?? "main"}>
+            {group.title && <p className="mb-1.5 px-3 text-overline uppercase text-white/50">{group.title}</p>}
             <ul className="space-y-0.5">
               {group.items.map((item) => {
                 const active = isActive(pathname, item.href);
@@ -102,7 +108,15 @@ function SidebarContent({ onClose, showClose }: { onClose?: () => void; showClos
                       )}
                     >
                       <item.icon className="h-4 w-4 flex-shrink-0" />
-                      {item.name}
+                      <span className="flex-1">{item.name}</span>
+                      {item.badge === "unread" && unreadCount > 0 && (
+                        <span
+                          className="min-w-5 rounded-full bg-brand-red px-1.5 text-center text-caption font-semibold tabular-nums text-white"
+                          aria-label={`${unreadCount} unread`}
+                        >
+                          {unreadCount > 99 ? "99+" : unreadCount}
+                        </span>
+                      )}
                     </Link>
                   </li>
                 );
@@ -128,12 +142,13 @@ function SidebarContent({ onClose, showClose }: { onClose?: () => void; showClos
 }
 
 interface AdminSidebarProps {
+  unreadCount?: number;
   isOpen?: boolean;
   onClose?: () => void;
   isMobile?: boolean;
 }
 
-export function AdminSidebar({ isOpen, onClose, isMobile }: AdminSidebarProps) {
+export function AdminSidebar({ isOpen, onClose, isMobile, unreadCount }: AdminSidebarProps) {
   if (isMobile) {
     return (
       <AnimatePresence>
@@ -153,7 +168,7 @@ export function AdminSidebar({ isOpen, onClose, isMobile }: AdminSidebarProps) {
               transition={{ type: "tween", duration: 0.2 }}
               className="fixed inset-y-0 left-0 z-[70] w-64 shadow-xl lg:hidden"
             >
-              <SidebarContent onClose={onClose} showClose />
+              <SidebarContent onClose={onClose} showClose unreadCount={unreadCount} />
             </motion.aside>
           </>
         )}
@@ -163,7 +178,7 @@ export function AdminSidebar({ isOpen, onClose, isMobile }: AdminSidebarProps) {
 
   return (
     <aside className="sticky top-0 z-50 hidden h-screen w-60 flex-shrink-0 lg:block">
-      <SidebarContent />
+      <SidebarContent unreadCount={unreadCount} />
     </aside>
   );
 }

@@ -1,212 +1,132 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
-
-// Automated SEO & Content Helpers
-function generateSlug(title: string): string {
-  return title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)+/g, "");
-}
+import { getAdmin, NOT_AUTHORISED } from "@/lib/auth/require-admin";
+import { blogSchema, toFieldErrors, type ActionResult, type BlogInput } from "@/lib/admin/schemas";
 
 function calculateReadingTime(text: string): string {
-  const wordsPerMinute = 200;
-  const wordCount = text.trim().split(/\s+/).length;
-  const minutes = Math.ceil(wordCount / wordsPerMinute);
-  return `${minutes} min read`;
+  const wordCount = text.trim().split(/\s+/).filter(Boolean).length;
+  return `${Math.max(1, Math.ceil(wordCount / 200))} min read`;
 }
 
-function generateMetaDescription(text: string): string {
-  // Strip markdown/html tags simply
-  const plainText = text.replace(/<[^>]*>?/gm, '').replace(/[#*_\[\]()]/g, '');
-  return plainText.length > 155 ? plainText.substring(0, 155).trim() + "..." : plainText.trim();
+function plainSummary(markdown: string, max = 155): string {
+  const plain = markdown
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "") // images
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1") // links -> text
+    .replace(/<[^>]*>/g, "")
+    .replace(/[#>*_`~-]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return plain.length > max ? `${plain.slice(0, max).trim()}…` : plain;
 }
 
-import { v2 as cloudinary } from "cloudinary";
+export async function saveBlogPost(
+  id: string | null,
+  input: BlogInput
+): Promise<ActionResult<{ id: string; slug: string; savedAt: string }>> {
+  const admin = await getAdmin();
+  if (!admin) return { ok: false, error: NOT_AUTHORISED };
 
-// Configure Cloudinary with environment variables
-cloudinary.config({
-  cloud_name: process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET,
-});
-
-export async function saveBlogPost(formData: FormData, id?: string) {
-  const supabase = await createClient();
-
-  const title = formData.get("title") as string;
-  const content = formData.get("content") as string;
-  
-  // Auto-generate missing fields
-  let slug = formData.get("slug") as string;
-  if (!slug) slug = generateSlug(title);
-  
-  let excerpt = formData.get("excerpt") as string;
-  if (!excerpt) excerpt = generateMetaDescription(content);
-
-  let meta_description = formData.get("meta_description") as string;
-  if (!meta_description) meta_description = excerpt;
-
-  let reading_time = formData.get("reading_time") as string;
-  if (!reading_time) reading_time = calculateReadingTime(content);
-
-  const category = formData.get("category") as string;
-  const author = formData.get("author") as string;
-  
-  // Handle deferred cover image upload
-  let cover_image_url = formData.get("cover_image_url") as string;
-  const cover_image_file = formData.get("cover_image_file") as File;
-  
-  if (cover_image_file && cover_image_file.size > 0) {
-    try {
-      const bytes = await cover_image_file.arrayBuffer();
-      const buffer = Buffer.from(bytes);
-      const base64Data = `data:${cover_image_file.type};base64,${buffer.toString("base64")}`;
-      
-      const result: any = await new Promise((resolve, reject) => {
-        cloudinary.uploader.upload(base64Data, { folder: "cherith_blogs" }, (error, res) => {
-          if (error) reject(error);
-          else resolve(res);
-        });
-      });
-      cover_image_url = result.secure_url;
-    } catch (e) {
-      console.error("Failed to upload cover image server-side:", e);
-      return { error: "Failed to upload cover image. Please try again." };
-    }
+  const parsed = blogSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: "Some fields need attention.", fieldErrors: toFieldErrors(parsed.error) };
   }
-
-  const featured = formData.get("featured") === "on";
-  
-  // Publishing state
-  const statusStr = formData.get("status") as string; // draft, published, scheduled
+  const v = parsed.data;
+  const { supabase } = admin;
   const nowIso = new Date().toISOString();
 
-  // Look up the existing publish date so re-saving a live post keeps its original date.
+  const { data: clash } = await supabase.from("blog_posts").select("id").eq("slug", v.slug).maybeSingle();
+  if (clash && clash.id !== id) {
+    return { ok: false, error: "Another post already uses this URL slug.", fieldErrors: { slug: "Already in use" } };
+  }
+
+  // Keep the original publish date when a live post is edited and saved again.
   let existingPublishedAt: string | null = null;
+  let previousSlug: string | null = null;
   if (id) {
-    const { data: existing } = await supabase
-      .from("blog_posts")
-      .select("published, published_at")
-      .eq("id", id)
-      .single();
+    const { data: existing } = await supabase.from("blog_posts").select("slug, published, published_at").eq("id", id).single();
+    previousSlug = existing?.slug ?? null;
     if (existing?.published && existing.published_at && existing.published_at <= nowIso) {
       existingPublishedAt = existing.published_at;
     }
   }
 
+  // A scheduled post is stored as published with a future published_at; the
+  // public site only lists posts whose published_at has passed.
   let published: boolean;
   let published_at: string | null;
   let scheduled_for: string | null = null;
-
-  if (statusStr === "scheduled") {
-    // The client sends an ISO string converted from the admin's local time.
-    const raw = formData.get("scheduled_for") as string;
-    const when = raw ? new Date(raw) : null;
-    if (!when || isNaN(when.getTime())) {
-      return { error: "Pick a date and time to schedule this post." };
-    }
-    if (when.getTime() <= Date.now()) {
-      return { error: "The scheduled time must be in the future. Use Publish to post it now." };
-    }
-    // Stored as published with a future date; the public site filters on published_at <= now.
+  if (v.status === "scheduled") {
     published = true;
-    published_at = when.toISOString();
+    published_at = new Date(v.scheduled_for).toISOString();
     scheduled_for = published_at;
-  } else if (statusStr === "published") {
+  } else if (v.status === "published") {
     published = true;
     published_at = existingPublishedAt ?? nowIso;
   } else {
     published = false;
     published_at = existingPublishedAt;
   }
-  
-  const seo_title = formData.get("seo_title") as string || title;
-  
-  // Parse tags
-  const tagsStr = formData.get("tags") as string;
-  const tags = tagsStr ? tagsStr.split(",").map(t => t.trim()).filter(Boolean) : [];
 
-  const postData = {
-    title,
-    slug,
+  const excerpt = v.excerpt || plainSummary(v.content, 200);
+
+  const row = {
+    title: v.title,
+    slug: v.slug,
+    content: v.content,
     excerpt,
-    content,
-    category,
-    author,
-    reading_time,
-    cover_image_url,
-    featured,
+    cover_image_url: v.cover_image_url || null,
+    category: v.category,
+    author: v.author,
+    tags: v.tags
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean),
+    featured: v.featured,
+    seo_title: v.seo_title || v.title,
+    meta_description: v.meta_description || plainSummary(v.content),
+    reading_time: calculateReadingTime(v.content),
     published,
     published_at,
     scheduled_for,
-    seo_title,
-    meta_description,
-    tags,
-    updated_at: new Date().toISOString(),
+    updated_at: nowIso,
   };
 
-  let error;
+  let savedId = id;
   if (id) {
-    const { error: err } = await supabase
-      .from("blog_posts")
-      .update(postData)
-      .eq("id", id);
-    error = err;
+    const { error } = await supabase.from("blog_posts").update(row).eq("id", id);
+    if (error) {
+      console.error("Error updating blog post:", error);
+      return { ok: false, error: error.message };
+    }
   } else {
-    const { error: err } = await supabase
-      .from("blog_posts")
-      .insert([postData]);
-    error = err;
-  }
-
-  if (error) {
-    console.error("Error saving blog post:", error);
-    return { error: error.message };
+    const { data, error } = await supabase.from("blog_posts").insert([row]).select("id").single();
+    if (error || !data) {
+      console.error("Error creating blog post:", error);
+      return { ok: false, error: error?.message ?? "Couldn't create the post." };
+    }
+    savedId = data.id;
   }
 
   revalidatePath("/admin/blog");
   revalidatePath("/blogs");
-  revalidatePath(`/blogs/${slug}`);
-  return { success: true };
+  revalidatePath(`/blogs/${v.slug}`);
+  if (previousSlug && previousSlug !== v.slug) revalidatePath(`/blogs/${previousSlug}`);
+
+  return { ok: true, data: { id: savedId!, slug: v.slug, savedAt: nowIso } };
 }
 
-export async function deleteBlogPost(id: string) {
-  const supabase = await createClient();
+export async function deleteBlogPost(id: string): Promise<ActionResult> {
+  const admin = await getAdmin();
+  if (!admin) return { ok: false, error: NOT_AUTHORISED };
 
-  const { error } = await supabase
-    .from("blog_posts")
-    .delete()
-    .eq("id", id);
-
+  const { error } = await admin.supabase.from("blog_posts").delete().eq("id", id);
   if (error) {
     console.error("Error deleting blog post:", error);
-    return { error: error.message };
+    return { ok: false, error: error.message };
   }
 
   revalidatePath("/admin/blog");
   revalidatePath("/blogs");
-  return { success: true };
-}
-
-export async function togglePublishStatus(id: string, currentStatus: boolean) {
-  const supabase = await createClient();
-
-  const { error } = await supabase
-    .from("blog_posts")
-    .update({ 
-      published: !currentStatus,
-      published_at: !currentStatus ? new Date().toISOString() : null 
-    })
-    .eq("id", id);
-
-  if (error) {
-    return { error: error.message };
-  }
-
-  revalidatePath("/admin/blog");
-  revalidatePath("/blogs");
-  return { success: true };
+  return { ok: true, data: undefined };
 }

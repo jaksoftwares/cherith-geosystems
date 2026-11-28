@@ -5,13 +5,13 @@ import { AdminSidebar } from "@/components/admin/sidebar";
 import { AdminTopbar } from "@/components/admin/topbar";
 
 /** Client frame for the admin panel: sidebar, mobile drawer, topbar and content area. */
-export function AdminShell({ children }: { children: React.ReactNode }) {
+export function AdminShell({ children, unreadCount = 0 }: { children: React.ReactNode; unreadCount?: number }) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   return (
     <div className="admin-theme flex min-h-screen bg-gray-50 font-sans text-gray-900">
-      <AdminSidebar />
-      <AdminSidebar isMobile isOpen={isMobileMenuOpen} onClose={() => setIsMobileMenuOpen(false)} />
+      <AdminSidebar unreadCount={unreadCount} />
+      <AdminSidebar isMobile unreadCount={unreadCount} isOpen={isMobileMenuOpen} onClose={() => setIsMobileMenuOpen(false)} />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <AdminTopbar onMenuClick={() => setIsMobileMenuOpen(true)} />

@@ -1,6 +1,6 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
+import { getAdmin, NOT_AUTHORISED } from "@/lib/auth/require-admin";
 import { revalidatePath } from "next/cache";
 import { Resend } from "resend";
 
@@ -37,7 +37,9 @@ function getTableName(type: MessageType): string {
 }
 
 export async function deleteLead(id: string, type: MessageType) {
-  const supabase = await createClient();
+  const admin = await getAdmin();
+  if (!admin) return { error: NOT_AUTHORISED };
+  const { supabase } = admin;
   const table = getTableName(type);
 
   const { error } = await supabase.from(table).delete().eq("id", id);
@@ -51,7 +53,9 @@ export async function deleteLead(id: string, type: MessageType) {
 }
 
 export async function updateLeadStatus(id: string, type: MessageType, newStatus: string) {
-  const supabase = await createClient();
+  const admin = await getAdmin();
+  if (!admin) return { error: NOT_AUTHORISED };
+  const { supabase } = admin;
   const table = getTableName(type);
 
   const { error } = await supabase.from(table).update({ status: newStatus }).eq("id", id);
@@ -65,7 +69,9 @@ export async function updateLeadStatus(id: string, type: MessageType, newStatus:
 }
 
 export async function getMessageReplies(messageId: string): Promise<{ replies: MessageReply[] | null; error?: string }> {
-  const supabase = await createClient();
+  const admin = await getAdmin();
+  if (!admin) return { replies: null, error: NOT_AUTHORISED };
+  const { supabase } = admin;
   const { data, error } = await supabase
     .from("message_replies")
     .select("*")
@@ -81,7 +87,9 @@ export async function getMessageReplies(messageId: string): Promise<{ replies: M
 }
 
 export async function replyToLead(id: string, email: string, message: string, type: MessageType) {
-  const supabase = await createClient();
+  const admin = await getAdmin();
+  if (!admin) return { error: NOT_AUTHORISED };
+  const { supabase } = admin;
 
   if (!process.env.RESEND_API_KEY) {
     return { error: "Email isn't configured: RESEND_API_KEY is missing on the server." };

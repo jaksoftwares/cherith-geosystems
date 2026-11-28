@@ -1,70 +1,62 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { getAdmin, NOT_AUTHORISED } from "@/lib/auth/require-admin";
+import { projectSchema, toFieldErrors, type ActionResult, type ProjectInput } from "@/lib/admin/schemas";
 
-export async function saveProject(data: any) {
-  const supabase = await createClient();
+export async function saveProject(id: string | null, input: ProjectInput): Promise<ActionResult<{ slug: string }>> {
+  const admin = await getAdmin();
+  if (!admin) return { ok: false, error: NOT_AUTHORISED };
 
-  const payload = {
-    title: data.title,
-    slug: data.slug,
-    description: data.description,
-    full_description: data.full_description,
-    location: data.location,
-    client: data.client,
-    year: data.year,
-    category: data.category,
-    featured: data.featured === true || data.featured === "true",
-    image_url: data.image_url,
-    image_public_id: data.image_public_id || null,
-    gallery: data.gallery || [],
-    technical_specs: data.technical_specs || [],
-  };
+  const parsed = projectSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: "Some fields need attention.", fieldErrors: toFieldErrors(parsed.error) };
+  }
+  const values = parsed.data;
 
-  if (data.id) {
-    const { error } = await supabase
-      .from("projects")
-      .update(payload)
-      .eq("id", data.id);
+  const { data: clash } = await admin.supabase.from("projects").select("id").eq("slug", values.slug).maybeSingle();
+  if (clash && clash.id !== id) {
+    return { ok: false, error: "Another project already uses this URL slug.", fieldErrors: { slug: "Already in use" } };
+  }
 
+  let previousSlug: string | null = null;
+  if (id) {
+    const { data: existing } = await admin.supabase.from("projects").select("slug").eq("id", id).single();
+    previousSlug = existing?.slug ?? null;
+    const { error } = await admin.supabase.from("projects").update(values).eq("id", id);
     if (error) {
       console.error("Error updating project:", error);
-      throw new Error(error.message);
+      return { ok: false, error: error.message };
     }
   } else {
-    const { error } = await supabase
-      .from("projects")
-      .insert([payload]);
-
+    const { error } = await admin.supabase.from("projects").insert([values]);
     if (error) {
       console.error("Error creating project:", error);
-      throw new Error(error.message);
+      return { ok: false, error: error.message };
     }
   }
 
   revalidatePath("/admin/projects");
   revalidatePath("/projects");
-  revalidatePath(`/projects/${data.slug}`);
-  
-  redirect("/admin/projects");
+  revalidatePath(`/projects/${values.slug}`);
+  revalidatePath("/");
+  if (previousSlug && previousSlug !== values.slug) revalidatePath(`/projects/${previousSlug}`);
+
+  return { ok: true, data: { slug: values.slug } };
 }
 
-export async function deleteProject(id: string) {
-  const supabase = await createClient();
+export async function deleteProject(id: string): Promise<ActionResult> {
+  const admin = await getAdmin();
+  if (!admin) return { ok: false, error: NOT_AUTHORISED };
 
-  const { error } = await supabase
-    .from("projects")
-    .delete()
-    .eq("id", id);
-
+  const { error } = await admin.supabase.from("projects").delete().eq("id", id);
   if (error) {
     console.error("Error deleting project:", error);
-    return { success: false, error: error.message };
+    return { ok: false, error: error.message };
   }
 
   revalidatePath("/admin/projects");
   revalidatePath("/projects");
-  return { success: true };
+  revalidatePath("/");
+  return { ok: true, data: undefined };
 }

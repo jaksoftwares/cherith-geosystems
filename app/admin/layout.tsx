@@ -26,10 +26,21 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   // The proxy already guards /admin; this is a second check in case it is bypassed.
   if (!profile || profile.role !== "admin") redirect("/");
 
+  const unreadCounts = await Promise.all(
+    ["contacts", "survey_requests", "quote_requests", "consultations"].map((table) =>
+      supabase
+        .from(table)
+        .select("id", { count: "exact", head: true })
+        .eq("status", "New")
+        .then((r) => r.count ?? 0)
+    )
+  );
+  const unreadCount = unreadCounts.reduce((a, b) => a + b, 0);
+
   return (
     <AuthProvider initialProfile={profile}>
       <ToastProvider>
-        <AdminShell>{children}</AdminShell>
+        <AdminShell unreadCount={unreadCount}>{children}</AdminShell>
       </ToastProvider>
     </AuthProvider>
   );

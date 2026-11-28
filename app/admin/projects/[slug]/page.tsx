@@ -1,28 +1,30 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ExternalLink } from "lucide-react";
 import { getProjectBySlug } from "@/lib/api/projects";
 import { ProjectForm } from "@/components/admin/project-form";
-import { AdminSectionHeader, AdminBackButton } from "@/components/admin/ui";
-import { notFound } from "next/navigation";
+import { PageHeader, buttonClass } from "@/components/admin/ui";
 
-export const metadata = {
-  title: "Edit Project | Cherith Admin",
-};
+export const metadata = { title: "Edit project | Cherith Admin" };
 
 export default async function EditProjectPage({ params }: { params: Promise<{ slug: string }> }) {
-  const resolvedParams = await params;
-  const project = await getProjectBySlug(resolvedParams.slug);
+  const { slug } = await params;
+  const project = await getProjectBySlug(slug);
 
-  if (!project) {
-    notFound();
-  }
+  if (!project) notFound();
 
   return (
-    <div className="space-y-8">
-      <AdminSectionHeader 
-        title="Edit Project" 
-        description={`Editing details for ${project.title}`}
-        actions={<AdminBackButton href="/admin/projects" label="Back to Projects" />}
+    <div>
+      <PageHeader
+        title={project.title}
+        back={{ href: "/admin/projects", label: "Projects" }}
+        actions={
+          <Link href={`/projects/${project.slug}`} target="_blank" className={buttonClass("secondary")}>
+            <ExternalLink /> View on site
+          </Link>
+        }
       />
-      <ProjectForm project={project} />
+      <ProjectForm key={project.id} project={project} />
     </div>
   );
 }

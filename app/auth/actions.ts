@@ -23,7 +23,9 @@ export async function login(formData: FormData) {
   }
 
   revalidatePath("/", "layout");
-  redirect("/");
+  // Return to the admin page that was requested (set by proxy.ts), never an external URL.
+  const next = formData.get("next");
+  redirect(typeof next === "string" && next.startsWith("/admin") ? next : "/admin");
 }
 
 export async function signup(formData: FormData) {
